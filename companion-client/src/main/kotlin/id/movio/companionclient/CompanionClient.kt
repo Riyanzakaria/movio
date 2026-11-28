@@ -32,8 +32,14 @@ interface CompanionClient {
     /** GET /health — companion hidup atau tidak. */
     fun health(): CompanionHealth
 
-    /** POST /import — impor artefak provider (mis. .cs3) ke companion. */
-    fun importArtifact(artifactName: String, bytes: ByteArray): ProviderId
+    /**
+     * POST /import — impor artefak provider (mis. .cs3) ke companion.
+     * Bila [repositoryId] diisi, companion memverifikasi tanda tangan artefak
+     * terhadap kunci publik repository tersebut; repository yang kuncinya
+     * belum dikenal companion ditolak. Tanpa [repositoryId], verifikasi
+     * memakai kunci bawaan companion atau pin hash hasil peninjauan.
+     */
+    fun importArtifact(artifactName: String, bytes: ByteArray, repositoryId: String? = null): ProviderId
 
     /** GET /providers — provider yang terdaftar di companion. */
     fun providers(): List<ProviderDescriptor>
