@@ -4,7 +4,7 @@ package id.movio.providercore
  * Kontrak provider Movio — pemetaan metode CloudStream yang wajib dipertahankan:
  * getMainPage() -> Beranda, search() -> pencarian, load() -> detail,
  * loadLinks() -> playback. Implementasi per ekosistem lahir lewat adapter /
- * bridge (dok. 14); WP0 hanya menetapkan bentuk kontraknya.
+ * bridge; berkas ini menetapkan bentuk kontraknya.
  */
 
 @JvmInline

@@ -5,9 +5,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
- * Nilai acuan dihitung dari implementasi asli design/identity/posters.js
- * (Node, 28 Nov 2026) — bukan dari porting ini. Bila satu angka berubah,
- * porting Kotlin menyimpang dari aset identitas.
+ * Nilai acuan dihitung dari implementasi JavaScript asli Poster Mesin —
+ * bukan dari porting ini. Bila satu angka berubah, porting Kotlin
+ * menyimpang dari aset identitas.
  */
 class PosterMachineTest {
 

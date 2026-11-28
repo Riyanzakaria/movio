@@ -1,19 +1,18 @@
 package id.movio.providercore
 
 /**
- * Record provider pada registry — porting `record` di src/universal/registry.js
- * (Node). Setiap provider DICATAT apa pun formatnya; tidak ada persetujuan
- * manual per-provider sebagai syarat pencatatan (dok. 17).
+ * Record provider pada registry. Setiap provider DICATAT apa pun formatnya;
+ * tidak ada persetujuan manual per-provider sebagai syarat pencatatan.
  *
- * [ProviderInput] adalah bentuk masukan pendaftaran (padanan objek bebas Node);
- * [ProviderRecord] adalah record tersimpan setelah nilai bawaan + turunan
- * ADR-007 diterapkan oleh [ProviderRegistry.register].
+ * [ProviderInput] adalah bentuk masukan pendaftaran; [ProviderRecord]
+ * adalah record tersimpan setelah nilai bawaan + nilai turunan diterapkan
+ * oleh [ProviderRegistry.register].
  */
 data class ProviderInput(
     val name: String,
     val format: String? = null,
     val technical: TechnicalClass? = null,
-    /** Kelas otorisasi lama (dok. 17); bila null diturunkan dari [license]. */
+    /** Kelas otorisasi lama; bila null diturunkan dari [license]. */
     val authorization: LegacyAuthorizationClass? = null,
     /** Nilai lisensi mentah lama ("verified" -> Verified; selain itu Unknown). */
     val license: String? = null,
@@ -39,7 +38,7 @@ class ProviderRecord internal constructor(
     var technical: TechnicalClass?,
     var security: SecurityStatus,
     var authorization: LegacyAuthorizationClass,
-    /** Cermin kompatibilitas Node: "verified" bila otorisasi Verified, selain itu "unverified". */
+    /** Cermin kompatibilitas format lama: "verified" bila otorisasi Verified, selain itu "unverified". */
     var license: String,
     var codeLicense: String,
     var repoLicense: String,

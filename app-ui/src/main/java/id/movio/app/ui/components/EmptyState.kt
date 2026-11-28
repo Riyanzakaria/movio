@@ -22,7 +22,7 @@ import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 
 /**
- * Keadaan kosong baku (dok. 20): marka + pesan Bahasa Indonesia + SATU aksi
+ * Keadaan kosong baku: marka + pesan Bahasa Indonesia + SATU aksi
  * keluar. Tidak ada layar kosong tanpa pesan dan aksi.
  */
 @Composable

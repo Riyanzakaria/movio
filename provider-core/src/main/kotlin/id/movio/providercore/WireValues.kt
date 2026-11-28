@@ -1,9 +1,9 @@
 package id.movio.providercore
 
 /**
- * Nilai kabel (wire) enum provider-core — persis string pada implementasi Node
- * kanonik (src/universal/registry.js), supaya record, laporan status, dan log
- * Kotlin dapat dibandingkan satu-satu dengan padanan Node-nya.
+ * Nilai kabel (wire) enum provider-core — string stabil yang dipakai pada
+ * record, laporan status, dan log, supaya ketiganya dapat dibandingkan
+ * satu-satu antar implementasi.
  */
 
 val TechnicalClass.wire: String

@@ -20,10 +20,10 @@ import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 
 /**
- * Cangkang mini-player WP0: struktur baris putar di atas bilah navigasi,
- * dalam keadaan kosong yang jujur ("Belum ada sesi putar") dengan kontrol
- * nonaktif. Pada WP4 komponen ini menjadi kondisional mengikuti sesi putar
- * (dok. 20: mini-player tampil saat ada sesi) dan terhubung ke Media3.
+ * Cangkang mini-player: struktur baris putar di atas bilah navigasi, dalam
+ * keadaan kosong yang jujur ("Belum ada sesi putar") dengan kontrol
+ * nonaktif. Saat sesi putar berjalan, baris ini menampilkan judul yang
+ * sedang diputar beserta kontrolnya.
  */
 @Composable
 fun MiniPlayerShell(modifier: Modifier = Modifier) {

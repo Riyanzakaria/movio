@@ -7,9 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Padanan awal enam skenario wajib ADR-007 (dok. 35) untuk porting Kotlin.
- * Suite padanan penuh Node 39/39 adalah gerbang WP1; enam ini menjaga model
- * gerbang WP0 tidak menyimpang sejak fondasi.
+ * Enam skenario wajib kebijakan playback untuk model penilaian di
+ * [PlaybackPolicy]: Unknown yang layak, penahan akses, penahan hak konten,
+ * dan pemetaan kelas lama. Uji-uji ini menjaga model tidak menyimpang.
  */
 class PlaybackPolicyTest {
 
@@ -27,7 +27,7 @@ class PlaybackPolicyTest {
         assertTrue(e.blockedBy.isEmpty())
     }
 
-    // (3) Pola Budi: tertahan HANYA oleh gerbang akses; bukan kegagalan provider.
+    // (3) Pola Budi: tertahan HANYA oleh sumbu akses; bukan kegagalan provider.
     @Test
     fun authenticationRequiredBlockedByAccessOnly() {
         val e = PlaybackPolicy.evaluate(
@@ -62,7 +62,7 @@ class PlaybackPolicyTest {
         assertNull(e.unverifiedLabel)
     }
 
-    // (6b) Prohibited tertahan HANYA oleh gerbang hak konten saat tiga gerbang lain lulus.
+    // (6b) Prohibited tertahan HANYA oleh sumbu hak konten saat tiga sumbu lain lulus.
     @Test
     fun prohibitedBlockedByContentRightsOnly() {
         val e = PlaybackPolicy.evaluate(
@@ -73,7 +73,7 @@ class PlaybackPolicyTest {
         assertEquals(listOf("content-rights"), e.blockedBy)
     }
 
-    // Pemetaan kelas lama -> hak konten (ADR-007), asal tersimpan.
+    // Pemetaan kelas lama -> hak konten, asal tersimpan.
     @Test
     fun legacyMapping() {
         assertEquals(ContentRights.Verified, PlaybackPolicy.mapLegacyRights(LegacyAuthorizationClass.Verified))

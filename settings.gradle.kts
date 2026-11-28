@@ -21,9 +21,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "Movio"
 
-// Struktur modul sesuai blueprint (dok. 14) & rencana WP0 (dok. 27):
-// app-ui -> domain -> provider-core, plus jembatan companion-client & http-adapters.
-// js-bridge TIDAK dibuat (ADR-005).
+// Struktur modul: app-ui -> domain -> provider-core, plus jembatan
+// companion-client & http-adapters. Ekosistem JavaScript berjalan lewat
+// companion, jadi tidak ada modul js-bridge di aplikasi utama.
 include(":app-ui")
 include(":domain")
 include(":provider-core")

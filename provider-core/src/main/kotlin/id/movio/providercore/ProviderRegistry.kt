@@ -1,15 +1,15 @@
 package id.movio.providercore
 
 /**
- * Provider Registry universal — porting Kotlin dari src/universal/registry.js
- * (Node kanonik), termasuk model EMPAT GERBANG ADR-007 (dok. 35).
+ * Provider Registry universal, termasuk model empat sumbu penilaian
+ * kelayakan (teknis, keamanan, kontrol akses, hak konten).
  *
  * Keputusan kelayakan playback yang otoritatif adalah [playbackEligibility]:
  *   layak = teknis lulus DAN keamanan lulus DAN akses publik DAN hak konten != Prohibited.
  * Hak konten Unknown TIDAK memblokir; hasilnya wajib berlabel
  * "Hak Konten Belum Terverifikasi" dan tidak pernah berlisensi.
  * [ProviderRegistry.executionMode] dipertahankan sebagai permukaan
- * kompatibilitas lama, sama seperti Node.
+ * kompatibilitas lama.
  */
 
 private val ACTIVATABLE = setOf(TechnicalClass.Compatible, TechnicalClass.CompatibleWithAdapter)
@@ -20,7 +20,7 @@ fun toAuthorization(license: String?): LegacyAuthorizationClass =
     if (license == "verified") LegacyAuthorizationClass.Verified else LegacyAuthorizationClass.Unknown
 
 /**
- * Petakan kelas otorisasi lama ke sumbu Hak Konten (ADR-007):
+ * Petakan kelas otorisasi lama ke sumbu Hak Konten:
  * Verified->Verified; Restricted->Restricted; Declared/PublicRepository/Unknown->Unknown
  * (kelas asal disimpan sebagai rightsOrigin).
  */
@@ -51,7 +51,7 @@ fun accessOf(record: ProviderRecord): AccessControl {
     }
 }
 
-/** Alasan/keadaan akses untuk permukaan status (Bahasa Inggris, konsisten dgn blockedBy Node). */
+/** Alasan/keadaan akses untuk permukaan status (Bahasa Inggris, konsisten dengan nilai blockedBy). */
 fun accessLabel(access: AccessControl): String = when (access) {
     AccessControl.AuthenticationRequired -> "Authentication Required"
     AccessControl.Paywall -> "Paywall Required"
@@ -69,7 +69,7 @@ fun contentRightsLabel(record: ProviderRecord): String = when (contentRightsOf(r
 }
 
 // ---------------------------------------------------------------------------
-// Empat gerbang independen (ADR-007): setiap gerbang berstatus + beralasan
+// Empat sumbu penilaian independen: setiap sumbu berstatus + beralasan
 // sendiri; tidak ada satu status gabungan yang menutupi semuanya.
 // ---------------------------------------------------------------------------
 
@@ -106,11 +106,11 @@ data class GateSet(
     val access: AccessGate,
     val contentRights: ContentRightsGate,
 ) {
-    /** Nama keempat gerbang — permukaan status wajib menampilkannya terpisah. */
+    /** Nama keempat sumbu — permukaan status wajib menampilkannya terpisah. */
     val names: Set<String> = setOf("technical", "security", "access", "contentRights")
 }
 
-/** Evaluasi EMPAT GERBANG secara independen (padanan `evaluateGates` Node). */
+/** Evaluasi keempat sumbu penilaian secara independen. */
 fun evaluateGates(record: ProviderRecord): GateSet {
     val rights = contentRightsOf(record)
     val access = accessOf(record)
@@ -149,7 +149,7 @@ fun evaluateGates(record: ProviderRecord): GateSet {
 
 data class PlaybackEligibility(
     val eligible: Boolean,
-    /** Gerbang penahan, urut: "technical" / "security" / "access" / "content-rights". */
+    /** Sumbu penahan, urut: "technical" / "security" / "access" / "content-rights". */
     val blockedBy: List<String>,
     val gates: GateSet,
     val contentRights: ContentRights,
@@ -160,7 +160,7 @@ data class PlaybackEligibility(
     val unverifiedLabel: String?,
 )
 
-/** Kelayakan uji resolusi/playback (padanan `playbackEligibility` Node, ADR-007). */
+/** Kelayakan uji resolusi/playback untuk sebuah record. */
 fun playbackEligibility(record: ProviderRecord): PlaybackEligibility {
     val gates = evaluateGates(record)
     val blockedBy = buildList {
@@ -262,7 +262,7 @@ class ProviderRegistry {
         mustGet(id).access = v
     }
 
-    /** Status tampil: kelas teknis, ditutupi hanya oleh gerbang keamanan / restricted / prohibited. */
+    /** Status tampil: kelas teknis, ditutupi hanya oleh sumbu keamanan / restricted / prohibited. */
     fun displayStatus(r: ProviderRecord): String {
         if (r.technical == TechnicalClass.Unsupported) return "Unsupported"
         if (r.security != SecurityStatus.Passed) return "Pending Security Review"
@@ -272,9 +272,9 @@ class ProviderRegistry {
     }
 
     /**
-     * Laporan status terstruktur per gerbang (permukaan status provider, ADR-007):
-     * keempat sumbu terlihat sendiri-sendiri — termasuk label hak konten untuk
-     * Unknown — tanpa ditutupi satu status gabungan.
+     * Laporan status terstruktur per sumbu (permukaan status provider):
+     * keempat sumbu terlihat sendiri-sendiri — termasuk label hak konten
+     * untuk Unknown — tanpa ditutupi satu status gabungan.
      */
     fun statusReport(r: ProviderRecord): StatusReport {
         val elig = playbackEligibility(r)
@@ -311,7 +311,7 @@ class ProviderRegistry {
         if (r.authorization in FULL_AUTH) return ExecutionMode("full", null)
         return ExecutionMode(
             "demo",
-            "Hak konten belum terverifikasi: uji resolusi/playback diizinkan dengan label belum terverifikasi (ADR-007)",
+            "Hak konten belum terverifikasi: uji resolusi/playback diizinkan dengan label belum terverifikasi",
         )
     }
 

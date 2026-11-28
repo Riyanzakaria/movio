@@ -7,10 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Paritas perilaku registry Kotlin terhadap suite Node kanonik:
- * tests/playback-policy.test.js (7 uji: 6 wajib ADR-007 + pemetaan kelas lama),
- * tests/pipeline.test.js (2 uji), dan uji registry di tests/universal.test.js.
- * Setiap fungsi menyebut padanan Node-nya. Suite Node tidak diubah.
+ * Paritas perilaku registry terhadap suite acuan kebijakan playback
+ * (7 uji: 6 skenario wajib + pemetaan kelas lama), pipa tahap (2 uji), dan
+ * uji registry umum. Setiap fungsi menyebut kasus acuannya.
  */
 class RegistryParityTest {
 
@@ -19,7 +18,7 @@ class RegistryParityTest {
         return reg to reg.register(input)
     }
 
-    // Padanan uji wajib 1 (playback-policy.test.js): provider Unknown tetap dianalisis penuh.
+    // Uji wajib 1: provider Unknown tetap dianalisis penuh.
     @Test
     fun unknownProviderFullyAnalyzable() {
         val (_, r) = regWith(
@@ -44,8 +43,8 @@ class RegistryParityTest {
         assertFalse(gates.contentRights.blocksPlayback) // hak konten tidak menahan analisis
     }
 
-    // Padanan uji wajib 2 (playback-policy.test.js), sisi kelayakan + gerbang tahap.
-    // Sisi resolusi fixture Node memakai DescriptorAdapter (belum diporting; lihat dok. 38).
+    // Uji wajib 2, sisi kelayakan + penilaian tahap.
+    // Sisi resolusi memakai adapter deskriptor pada implementasi acuannya.
     @Test
     fun unknownPublicEligibleWithLabel() {
         val (reg, r) = regWith(
@@ -65,7 +64,7 @@ class RegistryParityTest {
         assertEquals(StageDecision(true, null, "demo"), stageAllowed(r, Stage.Playback))
     }
 
-    // Padanan uji wajib 3 (playback-policy.test.js): pola Budi.
+    // Uji wajib 3: pola Budi.
     @Test
     fun budiPatternAccessBlockedCatalogIntact() {
         val (reg, r) = regWith(
@@ -97,7 +96,7 @@ class RegistryParityTest {
         assertEquals("getMainPage", r.contractMap["home"]) // katalog terbukti tetap tercatat
     }
 
-    // Padanan uji wajib 4 (playback-policy.test.js): DRM/paywall = keadaan akses.
+    // Uji wajib 4: DRM/paywall = keadaan akses.
     @Test
     fun drmAndPaywallAreAccessStates() {
         val (reg, r) = regWith(
@@ -127,7 +126,7 @@ class RegistryParityTest {
         assertEquals(listOf("access"), playbackEligibility(p).blockedBy)
     }
 
-    // Padanan uji wajib 5 (playback-policy.test.js): statusReport transparan per gerbang.
+    // Uji wajib 5: statusReport transparan per sumbu.
     @Test
     fun statusReportShowsUnknownAndLabel() {
         val (reg, r) = regWith(
@@ -143,11 +142,11 @@ class RegistryParityTest {
         assertEquals("Hak Konten Belum Terverifikasi", report.contentRightsLabel)
         assertTrue(report.playbackEligible) // Unknown tidak ditutupi status penahan
         assertEquals("Compatible with Adapter", report.displayStatus)
-        // keempat gerbang terlihat sendiri-sendiri, bukan satu status gabungan
+        // keempat sumbu terlihat sendiri-sendiri, bukan satu status gabungan
         assertEquals(setOf("access", "contentRights", "security", "technical"), report.gates.names)
     }
 
-    // Padanan uji wajib 6 (playback-policy.test.js): Verified vs Prohibited tidak tertukar.
+    // Uji wajib 6: Verified vs Prohibited tidak tertukar.
     @Test
     fun verifiedNeverRightsBlockedProhibitedOnlyRightsBlocked() {
         val (reg, v) = regWith(
@@ -180,7 +179,7 @@ class RegistryParityTest {
         assertTrue(eligP.gates.security.passed)
         assertTrue(eligP.gates.access.playable)
         assertFalse(eligP.eligible)
-        assertEquals(listOf("content-rights"), eligP.blockedBy) // HANYA gerbang hak konten
+        assertEquals(listOf("content-rights"), eligP.blockedBy) // HANYA sumbu hak konten
         assertEquals(
             StageDecision(false, "Content Rights Prohibited", "blocked"),
             stageAllowed(p, Stage.Playback),
@@ -192,7 +191,7 @@ class RegistryParityTest {
         assertEquals(listOf("content-rights"), playbackEligibility(v).blockedBy)
     }
 
-    // Padanan uji pemetaan kelas lama (playback-policy.test.js, pendukung ADR-007).
+    // Uji pemetaan kelas lama ke hak konten dan akses.
     @Test
     fun legacyClassMappingToRightsAndAccess() {
         val (reg, d) = regWith(
@@ -227,8 +226,8 @@ class RegistryParityTest {
         assertEquals(listOf("access"), playbackEligibility(rst).blockedBy)
     }
 
-    // Padanan pipeline.test.js uji 1: lisensi tak diketahui tetap tercatat & transparan;
-    // dua tahap akhir tertahan gerbang keamanan sebelum review lulus.
+    // Uji pipa 1: lisensi tak diketahui tetap tercatat & transparan;
+    // dua tahap akhir tertahan penilaian keamanan sebelum review lulus.
     @Test
     fun unknownLicenseRecordedTransparentSecurityGated() {
         val reg = ProviderRegistry()
@@ -259,7 +258,7 @@ class RegistryParityTest {
         )
     }
 
-    // Padanan pipeline.test.js uji 2: proporsional — unknown=demo, verified=full, restricted=tertahan.
+    // Uji pipa 2: proporsional — unknown=demo, verified=full, restricted=tertahan.
     @Test
     fun proportionalStageModes() {
         val reg = ProviderRegistry()
@@ -283,7 +282,7 @@ class RegistryParityTest {
         assertTrue(stageAllowed(r, Stage.Discovery).allowed) // restricted pun tetap boleh ditemukan
     }
 
-    // Padanan uji registry di universal.test.js: keamanan gerbang keras;
+    // Uji registry umum: keamanan adalah penahan keras;
     // otorisasi = mode proporsional, bukan persetujuan manual.
     @Test
     fun registrySecurityHardGateAuthorizationProportional() {
@@ -314,10 +313,11 @@ class RegistryParityTest {
         assertFalse(reg.canActivate(bad))
     }
 
-    // Penjaga konsistensi internal: model gerbang WP0 (PlaybackPolicy.evaluate)
-    // tidak boleh menyimpang dari porting registry WP1 pada skenario yang sama.
+    // Penjaga konsistensi internal: model penilaian ringkas
+    // (PlaybackPolicy.evaluate) tidak boleh menyimpang dari registry pada
+    // skenario yang sama.
     @Test
-    fun wp0PolicyAndWp1RegistryAgree() {
+    fun policyModelAndRegistryAgree() {
         data class Scenario(
             val technical: TechnicalClass,
             val security: SecurityStatus,
@@ -335,7 +335,7 @@ class RegistryParityTest {
             Scenario(TechnicalClass.RequiresRuntime, SecurityStatus.Passed, AccessControl.Public, ContentRights.Unknown),
         )
         for (s in scenarios) {
-            val viaWp0 = PlaybackPolicy.evaluate(s.technical, s.security, s.access, s.rights)
+            val viaModel = PlaybackPolicy.evaluate(s.technical, s.security, s.access, s.rights)
             val reg = ProviderRegistry()
             val rec = reg.register(
                 ProviderInput(
@@ -345,11 +345,11 @@ class RegistryParityTest {
                     contentRights = s.rights, access = s.access,
                 ),
             )
-            val viaWp1 = playbackEligibility(rec)
-            assertEquals("$s blockedBy", viaWp0.blockedBy, viaWp1.blockedBy)
-            assertEquals("$s eligible", viaWp0.playbackEligible, viaWp1.eligible)
-            assertEquals("$s licensed", viaWp0.licensed, viaWp1.licensed)
-            assertEquals("$s label", viaWp0.unverifiedLabel, viaWp1.unverifiedLabel)
+            val viaRegistry = playbackEligibility(rec)
+            assertEquals("$s blockedBy", viaModel.blockedBy, viaRegistry.blockedBy)
+            assertEquals("$s eligible", viaModel.playbackEligible, viaRegistry.eligible)
+            assertEquals("$s licensed", viaModel.licensed, viaRegistry.licensed)
+            assertEquals("$s label", viaModel.unverifiedLabel, viaRegistry.unverifiedLabel)
         }
     }
 }

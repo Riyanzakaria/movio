@@ -4,12 +4,9 @@ import id.movio.providercore.ProviderDescriptor
 import id.movio.providercore.ProviderId
 
 /**
- * Kerangka jembatan ke Android Companion (ADR-002): aplikasi utama TIDAK
- * memuat DEX sendiri; companion adalah satu-satunya pengeksekusi .cs3,
- * dihubungi lewat HTTP lokal bertoken.
- *
- * WP0 menetapkan kontrak + konstanta endpoint yang sudah terbukti di
- * workstream companion (dok. 31–33). Implementasi HTTP nyata = WP2.
+ * Jembatan ke Android Companion: aplikasi utama TIDAK memuat DEX sendiri;
+ * companion adalah satu-satunya pengeksekusi .cs3, dihubungi lewat HTTP
+ * lokal bertoken. Berkas ini menetapkan kontrak + konstanta endpoint-nya.
  */
 object CompanionEndpoints {
     const val BASE_URL = "http://127.0.0.1:17890"
@@ -23,7 +20,7 @@ object CompanionEndpoints {
 
 /** Companion belum terhubung — keadaan gagal harus tampil jujur, bukan diam. */
 class CompanionNotConnectedException(
-    message: String = "Companion belum terhubung — jembatan HTTP dibangun pada WP2.",
+    message: String = "Companion belum terhubung.",
 ) : IllegalStateException(message)
 
 data class CompanionHealth(

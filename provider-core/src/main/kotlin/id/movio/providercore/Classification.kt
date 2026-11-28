@@ -1,12 +1,11 @@
 package id.movio.providercore
 
 /**
- * Klasifikasi teknis + kriteria "Fully Compatible" — porting Kotlin dari
- * bagian klasifikasi src/universal/registry.js (Node). Keputusan murni,
+ * Klasifikasi teknis + kriteria "Fully Compatible". Keputusan murni,
  * tanpa efek samping.
  */
 
-/** Hasil analisis format yang relevan untuk klasifikasi (padanan `analysis` Node). */
+/** Hasil analisis format yang relevan untuk klasifikasi. */
 data class TechnicalAnalysis(
     val dependencies: List<String> = emptyList(),
     /** Peta kontrak: kunci "home"/"search"/"detail"/"playback"/... -> pemetaan atau null. */
@@ -15,7 +14,7 @@ data class TechnicalAnalysis(
     val runtime: String? = null,
 )
 
-/** Klasifikasi teknis dari hasil analisis format (padanan `classifyTechnical` Node). */
+/** Klasifikasi teknis dari hasil analisis format. */
 fun classifyTechnical(
     format: String? = null,
     analysis: TechnicalAnalysis? = null,
@@ -48,9 +47,9 @@ fun classifyTechnical(
 }
 
 /**
- * Kriteria status "Fully Compatible" untuk sebuah EKOSISTEM (dok. 18):
- * status itu hanya boleh diklaim bila SELURUH acceptance test lulus terhadap
- * runtime nyata. Keberhasilan import/parsing saja TIDAK PERNAH cukup.
+ * Kriteria status "Fully Compatible" untuk sebuah EKOSISTEM: status itu
+ * hanya boleh diklaim bila SELURUH acceptance test lulus terhadap runtime
+ * nyata. Keberhasilan import/parsing saja TIDAK PERNAH cukup.
  */
 val ACCEPTANCE_CRITERIA: List<String> = listOf(
     "import", "manifest", "runtimeInit", "registered", "search",
@@ -64,7 +63,7 @@ data class CompatibilityResult(
     val missing: List<String>,
 )
 
-/** Padanan `evaluateCompatibility` Node. */
+/** Evaluasi kriteria "Fully Compatible" dari peta hasil cek. */
 fun evaluateCompatibility(checks: Map<String, Boolean> = emptyMap()): CompatibilityResult {
     val missing = ACCEPTANCE_CRITERIA.filter { checks[it] != true }
     return CompatibilityResult(

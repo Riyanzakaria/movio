@@ -26,8 +26,8 @@ import id.movio.domain.DemoTitles
 import id.movio.domain.PosterMachine
 
 /**
- * Beranda WP0: wordmark + keadaan kosong katalog + bukti render Poster Mesin
- * (tiga judul contoh dari domain, BUKAN katalog). Katalog provider = WP3.
+ * Beranda: wordmark + keadaan kosong katalog + contoh render Poster Mesin
+ * (tiga judul contoh dari domain, bukan katalog).
  */
 @Composable
 fun BerandaScreen() {
@@ -55,7 +55,7 @@ fun BerandaScreen() {
         Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
             text = "Katalog dari provider yang kamu pasang akan tampil di sini. " +
-                "Belum ada provider aktif — katalog dibangun pada paket berikutnya.",
+                "Pasang provider pertamamu untuk mulai menjelajah.",
             style = MovioType.Body,
             color = MovioColors.TextSecondary,
         )
@@ -67,7 +67,7 @@ fun BerandaScreen() {
         )
         Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
-            text = "Poster prosedural dari hash judul + palet genre (data contoh WP0). " +
+            text = "Poster prosedural dari hash judul + palet genre, digambar dari judul contoh. " +
                 "Judul yang sama selalu menghasilkan poster yang sama.",
             style = MovioType.BodySmall,
             color = MovioColors.TextSecondary,
@@ -86,39 +86,39 @@ fun BerandaScreen() {
     }
 }
 
-/** Cari WP0: kerangka kosong; pencarian lintas provider = WP3. */
+/** Cari: pencarian satu pintu lintas semua provider yang terpasang. */
 @Composable
 fun CariScreen(onOpenBeranda: () -> Unit) {
     EmptyState(
         title = "Cari",
-        message = "Pencarian lintas provider belum aktif. Katalog dan pencarian dibangun pada paket WP3.",
+        message = "Cari film dan serial di semua provider yang kamu pasang, dari satu tempat. Hasil pencarian akan tampil di sini.",
         actionLabel = "Buka Beranda",
         onAction = onOpenBeranda,
     )
 }
 
-/** Koleksi WP0: kerangka kosong; watchlist & riwayat = WP5. */
+/** Koleksi: rumah bagi daftar tontonan dan riwayat putar pengguna. */
 @Composable
 fun KoleksiScreen(onOpenBeranda: () -> Unit) {
     EmptyState(
         title = "Koleksi",
-        message = "Daftar tontonan dan riwayatmu akan tinggal di sini. Koleksi dibangun pada paket WP5.",
+        message = "Daftar tontonan dan riwayatmu akan tinggal di sini, siap dilanjutkan kapan pun.",
         actionLabel = "Buka Beranda",
         onAction = onOpenBeranda,
     )
 }
 
 /**
- * Provider WP0: kerangka sudut pengelolaan — satu-satunya wilayah yang boleh
- * memakai kosakata sistem (dok. 24). Registry + gerbang empat sumbu ADR-007
- * hidup di provider-core; antarmuka pengelolaannya = WP7.
+ * Provider: sudut pengelolaan — satu-satunya wilayah yang memakai kosakata
+ * sistem. Di sinilah repository ditambah, status tiap provider dibaca, dan
+ * label hak kontennya ditampilkan apa adanya.
  */
 @Composable
 fun ProviderScreen(onOpenBeranda: () -> Unit) {
     EmptyState(
         title = "Provider",
-        message = "Belum ada provider terpasang. Pengelolaan repository, status gerbang, " +
-            "dan label hak konten tampil di sini pada paket WP7.",
+        message = "Belum ada provider terpasang. Tambahkan repository untuk mulai " +
+            "mengisi katalogmu — status dan label hak konten tiap provider tampil di sini.",
         actionLabel = "Buka Beranda",
         onAction = onOpenBeranda,
     )

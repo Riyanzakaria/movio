@@ -29,7 +29,7 @@ import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioType
 
-/** Empat tujuan bilah bawah sesuai Design System (dok. 20 §3). */
+/** Empat tujuan bilah bawah. */
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
     Beranda("beranda", "Beranda", HomeIcon),
     Cari("cari", "Cari", SearchIcon),

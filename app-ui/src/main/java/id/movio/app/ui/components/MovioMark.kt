@@ -13,8 +13,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import id.movio.app.ui.theme.MovioColors
 
 /**
- * Marka Cincin Sumber (dok. 24) digambar prosedural — geometri persis
- * design/identity/mark.svg: lingkaran r16.5 pada kotak 48, tiga busur
+ * Marka Cincin Sumber digambar prosedural — geometri persis marka di
+ * assets/mark.svg: lingkaran r16.5 pada kotak 48, tiga busur
  * 100 derajat berjeda 20 derajat diputar -35 derajat, ketebalan 4.4 ujung
  * membulat; segitiga putar koral di tengah (20.8,17.8)-(20.8,30.2)-(30.4,24),
  * garis tepi 2.4 sambungan membulat. SVG asli juga tersimpan di assets/mark.svg.

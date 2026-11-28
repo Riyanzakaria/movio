@@ -9,7 +9,7 @@ import id.movio.app.ui.theme.MovioColors
 
 /**
  * Ikon navigasi & putar digambar sebagai vektor geometris sederhana
- * (viewport 24) — tanpa dependensi ikon eksternal di WP0.
+ * (viewport 24) — tanpa dependensi ikon eksternal.
  */
 
 /** Beranda — rumah. */

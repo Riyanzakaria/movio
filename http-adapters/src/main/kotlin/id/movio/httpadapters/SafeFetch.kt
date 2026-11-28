@@ -13,8 +13,7 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
- * Safe-fetch — porting Kotlin dari src/universal/safe-fetch.js (Fase 4, dok. 19),
- * diperkeras dengan PIN IP (syarat warisan dok. 19 butir 1):
+ * Safe-fetch — pengambilan HTTP yang diperkeras dengan PIN IP:
  *
  *  - skema hanya http/https;
  *  - host diselesaikan via DNS; SEMUA alamat hasil harus publik (IP privat /
@@ -26,12 +25,12 @@ import javax.net.ssl.SSLSocketFactory
  *  - redirect diikuti manual maks [SafeFetchConfig.maxRedirects] hop, setiap
  *    hop divalidasi + dipin ulang;
  *  - batas waktu dan plafon ukuran respons adalah parameter konfigurasi.
- *    Plafon bawaan 2 MB (padanan Node); fetcher adapter Stremio memakai
- *    16 MB (dok. 29/34) lewat [SafeFetchConfig.stremioAdapter] — parameter,
- *    bukan hardcode di dalam fetcher.
+ *    Plafon bawaan 2 MB; fetcher adapter Stremio memakai 16 MB lewat
+ *    [SafeFetchConfig.stremioAdapter] — parameter, bukan hardcode di dalam
+ *    fetcher.
  *
- * Perbedaan bentuk dari Node yang disengaja: Node mengembalikan JSON terurai;
- * di sini [SafeFetcher.fetchText]/[SafeFetcher.fetchBytes] mengembalikan isi
+ * Berbeda dari fetcher referensi yang mengembalikan JSON terurai, di sini
+ * [SafeFetcher.fetchText]/[SafeFetcher.fetchBytes] mengembalikan isi
  * mentah — penguraian JSON adalah urusan adapter pemanggil.
  */
 
@@ -41,7 +40,7 @@ class SsrfException(message: String) : Exception(message) {
 
 class FetchException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** Klasifikasi alamat privat — padanan `isPrivateIp` Node (rentang yang sama persis). */
+/** Klasifikasi alamat privat (rentang yang sama dengan implementasi referensi). */
 object IpClassifier {
     fun isPrivateIp(ip: String): Boolean {
         parseIpv4(ip)?.let { (a, b) ->
@@ -103,7 +102,7 @@ data class SafeFetchConfig(
     companion object {
         const val DEFAULT_MAX_BYTES = 2_000_000
 
-        /** Plafon respons fetcher adapter Stremio (dok. 29/34): meta serial nyata bisa ±7,9 MB. */
+        /** Plafon respons fetcher adapter Stremio: meta serial nyata bisa ±7,9 MB. */
         const val STREMIO_RESPONSE_CAP_BYTES = 16_000_000
 
         /** Konfigurasi fetcher bawaan adapter Stremio; opsi pemanggil selalu menang. */
@@ -195,8 +194,8 @@ internal fun parseUrl(rawUrl: String): ParsedUrl {
 }
 
 /**
- * Pemeriksaan keamanan URL (padanan `assertUrlSafe` Node) yang mengembalikan
- * target tervalidasi beserta alamat pin-nya.
+ * Pemeriksaan keamanan URL (padanan `assertUrlSafe` pada implementasi
+ * referensi) yang mengembalikan target tervalidasi beserta alamat pin-nya.
  */
 class UrlSafety(private val dns: DnsResolver = SystemDnsResolver) {
 
@@ -206,7 +205,7 @@ class UrlSafety(private val dns: DnsResolver = SystemDnsResolver) {
             throw SsrfException("Skema ditolak: ${u.scheme}:")
         }
         if (allowLocal) {
-            // Escape hatch uji lokal (semantik Node: seluruh pemeriksaan dilewati).
+            // Escape hatch uji lokal (semantik referensi: seluruh pemeriksaan dilewati).
             // Alamat tetap diselesaikan di sini karena transport soket membutuhkannya.
             val addrs = resolveAll(u)
             if (addrs.isEmpty()) throw SsrfException("Host tidak dapat diselesaikan: ${u.host}")
@@ -339,8 +338,8 @@ class SocketTransport : Transport {
                 headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
             }
         }
-        // Badan respons redirect tidak dipakai pemanggil (padanan Node: cabang
-        // redirect berjalan sebelum badan dibaca) — jangan dibaca/dibatasi.
+        // Badan respons redirect tidak dipakai pemanggil (cabang redirect
+        // berjalan sebelum badan dibaca) — jangan dibaca/dibatasi.
         if (status in 300..399) return RawResponse(status, headers, ByteArray(0))
         val body = when {
             headers["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true ->
@@ -431,8 +430,9 @@ class SocketTransport : Transport {
 }
 
 /**
- * Fetcher aman (padanan `createSafeFetcher` Node): validasi + pin per hop,
- * redirect manual terbatas, plafon ukuran ditegakkan saat membaca.
+ * Fetcher aman (padanan `createSafeFetcher` pada implementasi referensi):
+ * validasi + pin per hop, redirect manual terbatas, plafon ukuran
+ * ditegakkan saat membaca.
  */
 class SafeFetcher(
     private val config: SafeFetchConfig = SafeFetchConfig(),

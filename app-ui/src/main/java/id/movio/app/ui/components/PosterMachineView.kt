@@ -33,9 +33,9 @@ import id.movio.domain.PosterMachine
  * busur terpotong di sudut benih, pita cahaya diagonal 4.5%, scrim bawah,
  * label genre·tahun + judul Inter Tight 800.
  *
- * Pemetaan yang dicatat (dok. 36): grain feTurbulence 5% TIDAK digambar —
- * Compose tidak punya padanan langsung di WP0; cincin busur digambar sebagai
- * 3 busur eksplisit (padanan dasharray SVG).
+ * Catatan pemetaan: grain feTurbulence 5% TIDAK digambar — Compose tidak
+ * punya padanan langsungnya; cincin busur digambar sebagai 3 busur eksplisit
+ * (padanan dasharray SVG).
  */
 @Composable
 fun PosterMachineView(

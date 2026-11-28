@@ -5,9 +5,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * Tema Movio: dark-first sinematik (dok. 20). Tema terang bukan scope MVP;
- * struktur token menyisakan tempatnya. Material 3 hidup DI BAWAH token ini —
- * tidak ada warna/font di luar token.
+ * Tema Movio: dark-first sinematik. Tema terang belum didukung; struktur
+ * token menyisakan tempatnya. Material 3 hidup DI BAWAH token ini — tidak
+ * ada warna/font di luar token.
  */
 private val MovioDarkColors = darkColorScheme(
     primary = MovioColors.Accent,

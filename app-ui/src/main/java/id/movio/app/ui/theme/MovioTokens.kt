@@ -4,11 +4,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Nilai token Design System Movio v1.2 (design/design-tokens.json) sebagai
- * konstanta Compose. File JSON adalah sumber kebenaran; file ini salinannya
- * untuk runtime dan kesesuaiannya dibuktikan skrip tools/token-parity.py
- * (hasil pemeriksaan tertulis di dok. 36). Jangan mengubah nilai di sini
- * tanpa mengubah token.
+ * Nilai token sistem desain Movio sebagai konstanta Compose. Berkas token
+ * proyek adalah sumber kebenarannya; file ini salinan runtime-nya dan
+ * kesesuaiannya dijaga pemeriksaan paritas otomatis. Jangan mengubah nilai
+ * di sini tanpa mengubah token sumbernya.
  */
 object MovioColors {
     val Bg = Color(0xFF0A0A0E)
@@ -29,7 +28,7 @@ object MovioColors {
     /** Token "#000000B3" adalah RRGGBBAA (hitam 70%) -> ARGB 0xB3000000. */
     val Scrim = Color(0xB3000000)
 
-    /** Token color.authorization — hanya untuk sudut Provider (dok. 20/24). */
+    /** Token color.authorization — hanya untuk sudut Provider. */
     object Authorization {
         val Verified = Color(0xFF34C759)
         val Declared = Color(0xFF4DA3FF)

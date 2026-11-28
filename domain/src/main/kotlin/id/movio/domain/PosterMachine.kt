@@ -4,13 +4,13 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * Poster Mesin Movio — porting Kotlin dari design/identity/posters.js (dok. 24).
+ * Poster Mesin Movio — generator poster prosedural dalam Kotlin.
  *
  * Generator poster prosedural deterministik: benih = hash FNV-1a dari judul,
- * palet = genre (token identity.genrePalette, DS v1.2), motif = dua cincin
- * busur Movio terpotong di salah satu sudut. Judul yang sama selalu
- * menghasilkan spesifikasi yang sama — kesetiaan porting dibuktikan terhadap
- * keluaran implementasi JS asli di PosterMachineTest.
+ * palet = genre (token palet genre identitas), motif = dua cincin busur
+ * Movio terpotong di salah satu sudut. Judul yang sama selalu menghasilkan
+ * spesifikasi yang sama — kesetiaannya dijaga PosterMachineTest terhadap
+ * nilai acuan implementasi aslinya.
  *
  * Kelas ini murni (tanpa Android/Compose): ia menghasilkan PosterSpec;
  * penggambaran di layar adalah tugas app-ui.
@@ -123,7 +123,7 @@ object PosterMachine {
     }
 }
 
-/** Judul contoh HANYA untuk membuktikan render Poster Mesin di WP0 — bukan katalog. */
+/** Judul contoh untuk pratinjau render Poster Mesin — bukan katalog. */
 object DemoTitles {
     val samples: List<Triple<String, String, Int>> = listOf(
         Triple("Kota Tanpa Pagi", "Misteri", 2026),

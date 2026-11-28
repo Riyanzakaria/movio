@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Marka Cincin Sumber (dok. 24) sebagai vektor ikon peluncur.
-     Geometri persis design/identity/mark.svg: lingkaran r16.5 pada viewBox 48,
+<!-- Marka Cincin Sumber sebagai vektor ikon peluncur.
+     Geometri persis marka di assets/mark.svg: lingkaran r16.5 pada viewBox 48,
      tiga busur 100 derajat berjeda 20 derajat diputar -35 derajat, digambar
      sebagai tiga path busur eksplisit (VectorDrawable tidak mendukung
      stroke-dasharray). Grup diskalakan 1.5x + geser 18 agar marka duduk di

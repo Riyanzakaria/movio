@@ -1,10 +1,10 @@
 package id.movio.providercore
 
 /**
- * Pipa enam tahap Movio — porting Kotlin dari src/universal/pipeline.js.
+ * Pipa enam tahap Movio.
  *
  * Empat tahap pertama TIDAK PERNAH disaring status apa pun. Dua tahap terakhir
- * memakai klasifikasi proporsional + dua sumbu ADR-007:
+ * memakai klasifikasi proporsional + dua sumbu penilaian:
  * - Hak Konten "prohibited" menahan Network & Playback (satu-satunya penahan
  *   dari sumbu hak konten); Unknown tidak menahan.
  * - Kontrol Akses selain Public menahan tahap Playback SAJA — dicatat sebagai
@@ -27,7 +27,7 @@ private val UNGATED = setOf(Stage.Discovery, Stage.Import, Stage.Metadata, Stage
 
 data class StageDecision(val allowed: Boolean, val blockedBy: String?, val mode: String)
 
-/** Gerbang tahap (padanan `stageAllowed` Node). */
+/** Penilaian izin sebuah tahap untuk satu record. */
 fun stageAllowed(record: ProviderRecord, stage: Stage): StageDecision {
     if (stage in UNGATED) return StageDecision(allowed = true, blockedBy = null, mode = "full")
     if (record.security != SecurityStatus.Passed) {
@@ -36,7 +36,7 @@ fun stageAllowed(record: ProviderRecord, stage: Stage): StageDecision {
     if (record.authorization == LegacyAuthorizationClass.Restricted) {
         return StageDecision(false, "Authorization Restricted", "blocked")
     }
-    // Sumbu Hak Konten: hanya "prohibited" yang menahan (ADR-007). Unknown tidak menahan.
+    // Sumbu Hak Konten: hanya "prohibited" yang menahan. Unknown tidak menahan.
     if (contentRightsOf(record) == ContentRights.Prohibited) {
         return StageDecision(false, "Content Rights Prohibited", "blocked")
     }

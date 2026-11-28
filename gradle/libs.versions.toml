@@ -1,9 +1,9 @@
-# Movio — katalog versi (dipin; divalidasi sebelum build pertama, lihat dok. 36).
+# Movio — katalog versi (dipin; divalidasi terhadap kompatibilitasnya sebelum dipakai).
 # Pasangan kompatibilitas: AGP 9.1.0 <-> Gradle 9.3.1 (AGP 9.1 butuh Gradle 9.x;
-# Gradle 9 berjalan di JDK 25 = JBR Android Studio di PC pembangunan, sedangkan
-# Gradle 8.14.3 menolak JDK 25 — terbukti di bangku, dok. 36), Kotlin 2.3.20
-# (AGP 9 memakai Kotlin bawaan; plugin compose tetap versi Kotlin yang sama),
-# Compose BOM 2025.10.01 (Compose 1.9.x), navigation-compose 2.9.5 <-> Kotlin 2.3.
+# Gradle 9 berjalan di JDK 25 = JBR Android Studio, sedangkan Gradle 8.14.3
+# menolak JDK 25), Kotlin 2.3.20 (AGP 9 memakai Kotlin bawaan; plugin compose
+# tetap versi Kotlin yang sama), Compose BOM 2025.10.01 (Compose 1.9.x),
+# navigation-compose 2.9.5 <-> Kotlin 2.3.
 [versions]
 agp = "9.1.0"
 kotlin = "2.3.20"

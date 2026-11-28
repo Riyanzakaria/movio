@@ -14,13 +14,12 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * Paritas safe-fetch Kotlin terhadap tests/ssrf.test.js (Node) + bukti pin IP
- * (dok. 19 butir 1) yang tidak dimiliki Node: resolusi DNS terjadi SATU KALI
- * per hop dan koneksi memakai alamat hasil validasi itu, sehingga rebinding
- * antara validasi dan koneksi tidak punya celah.
+ * Paritas safe-fetch terhadap kasus-kasus acuan SSRF + bukti pin IP:
+ * resolusi DNS terjadi SATU KALI per hop dan koneksi memakai alamat hasil
+ * validasi itu, sehingga rebinding antara validasi dan koneksi tidak punya
+ * celah.
  *
- * Server fixture = soket mentah lokal berlabel (bukan sumber nyata), padanan
- * server http.createServer pada uji Node.
+ * Server fixture = soket mentah lokal berlabel (bukan sumber nyata).
  */
 class SafeFetchTest {
 
@@ -42,7 +41,7 @@ class SafeFetchTest {
         private fun base(): String = "http://127.0.0.1:${server.port}"
     }
 
-    /** Server HTTP/1.1 minimal di atas soket mentah, rute meniru fixture Node. */
+    /** Server HTTP/1.1 minimal di atas soket mentah, rute meniru fixture acuan. */
     private class FixtureServer {
         private val serverSocket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val port: Int = serverSocket.localPort
@@ -214,7 +213,7 @@ class SafeFetchTest {
         assertEquals(5000, big.size)
     }
 
-    // Bukti PIN (dok. 19 butir 1): resolver "berkhianat" pada panggilan kedua
+    // Bukti PIN: resolver "berkhianat" pada panggilan kedua
     // (rebinding ke IP privat) tidak berpengaruh — resolusi hanya terjadi sekali
     // dan transport menerima alamat hasil validasi pertama.
     @Test
@@ -251,7 +250,7 @@ class SafeFetchTest {
         assertEquals(1, transport.calls.size)
     }
 
-    // Timeout dinyatakan sebagai kegagalan fetch dengan batasnya (pola dok. 34).
+    // Timeout dinyatakan sebagai kegagalan fetch dengan batasnya.
     @Test
     fun timeoutDeclared() {
         val f = SafeFetcher(SafeFetchConfig(allowLocal = true, timeoutMs = 300))

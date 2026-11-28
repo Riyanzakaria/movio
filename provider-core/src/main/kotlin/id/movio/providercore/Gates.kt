@@ -1,13 +1,13 @@
 package id.movio.providercore
 
 /**
- * Model empat gerbang ADR-007 (dok. 35) — porting awal untuk WP0.
+ * Model empat sumbu penilaian kelayakan playback.
  *
- * Registry penuh diporting pada WP1; di sini hidup model status + satu-satunya
- * fungsi keputusan kelayakan playback, supaya tidak ada modul lain yang
- * menumbuhkan aturan "satu label gabungan" sendiri.
+ * Di sini hidup model status + satu-satunya fungsi keputusan kelayakan
+ * playback, supaya tidak ada modul lain yang menumbuhkan aturan
+ * "satu label gabungan" sendiri.
  *
- * Empat gerbang independen:
+ * Empat sumbu independen:
  * 1. Teknis   — kelas teknis + tangga bukti (Analyzed..Executed).
  * 2. Keamanan — PendingReview -> Passed.
  * 3. Kontrol Akses — Public / AuthenticationRequired / Paywall / Drm / Restricted.
@@ -26,9 +26,9 @@ enum class TechnicalClass {
 }
 
 /**
- * Tangga bukti penuh (aturan pembuktian pemilik): ANALYZED / IMPORTED / LOADED /
- * EXECUTED / RESOLVED / PLAYBACK VERIFIED. WP0 memakai empat anak tangga pertama;
- * WP1 melengkapi dua anak tangga resolusi/playback.
+ * Tangga bukti penuh: ANALYZED / IMPORTED / LOADED / EXECUTED / RESOLVED /
+ * PLAYBACK VERIFIED — status sebuah provider hanya naik sesudah tahapnya
+ * benar-benar dijalankan.
  */
 enum class ProofStage { Analyzed, Imported, Loaded, Executed, Resolved, PlaybackVerified }
 
@@ -38,7 +38,7 @@ enum class AccessControl { Public, AuthenticationRequired, Paywall, Drm, Restric
 
 enum class ContentRights { Verified, Unknown, Restricted, Prohibited }
 
-/** Kelas otorisasi lama (dok. 17) sebelum pemetaan ADR-007. */
+/** Kelas otorisasi lama, sebelum dipetakan ke sumbu hak konten. */
 enum class LegacyAuthorizationClass { Verified, Declared, PublicRepository, Unknown, Restricted }
 
 data class GateEvaluation(
@@ -46,7 +46,7 @@ data class GateEvaluation(
     val securityPassed: Boolean,
     val access: AccessControl,
     val rights: ContentRights,
-    /** Asal kelas lama untuk hak konten hasil pemetaan (transparansi, dok. 35). */
+    /** Asal kelas lama untuk hak konten hasil pemetaan (transparansi). */
     val rightsOrigin: LegacyAuthorizationClass?,
     val playbackEligible: Boolean,
     /** Sumbu yang menahan: "technical" / "security" / "access" / "content-rights". */
@@ -62,7 +62,7 @@ object PlaybackPolicy {
     const val UNVERIFIED_LABEL = "Hak Konten Belum Terverifikasi"
 
     /**
-     * Pemetaan kelas lama -> sumbu hak konten (ADR-007):
+     * Pemetaan kelas lama -> sumbu hak konten:
      * Verified->Verified; Declared/PublicRepository/Unknown->Unknown (asal disimpan);
      * Restricted->Restricted (pembatasannya sendiri hidup di sumbu akses).
      */
@@ -76,7 +76,7 @@ object PlaybackPolicy {
     }
 
     /**
-     * Aturan kelayakan uji resolusi/playback (ADR-007):
+     * Aturan kelayakan uji resolusi/playback:
      * layak = teknis lulus DAN keamanan lulus DAN akses Public DAN hak konten != Prohibited.
      */
     fun evaluate(

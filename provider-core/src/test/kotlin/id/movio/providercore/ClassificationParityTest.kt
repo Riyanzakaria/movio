@@ -4,15 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Paritas klasifikasi teknis terhadap uji registry di tests/universal.test.js
- * (Node) + cabang-cabang classifyTechnical yang tidak terjangkau uji Node,
- * dan kriteria Fully Compatible (dok. 18).
+ * Paritas klasifikasi teknis terhadap kasus-kasus acuan registry +
+ * cabang-cabang classifyTechnical, dan kriteria Fully Compatible.
  */
 class ClassificationParityTest {
 
-    // Padanan "registry: klasifikasi teknis per format" (universal.test.js).
+    // Kasus acuan: klasifikasi teknis per format.
     @Test
-    fun classifyTechnicalMatchesNodeCases() {
+    fun classifyTechnicalMatchesReferenceCases() {
         val rt = listOf("android-dex")
         assertEquals(
             TechnicalClass.Compatible,
@@ -60,7 +59,7 @@ class ClassificationParityTest {
         )
     }
 
-    // Cabang lain classifyTechnical (semantik Node, di luar kasus uji Node).
+    // Cabang lain classifyTechnical (semantik referensi, di luar kasus uji acuan).
     @Test
     fun classifyTechnicalRemainingBranches() {
         // .cs3 tanpa runtime android-dex -> Requires Runtime
@@ -96,7 +95,7 @@ class ClassificationParityTest {
         assertEquals(TechnicalClass.MetadataOnly, classifyTechnical(format = "format-aneh"))
     }
 
-    // Kriteria Fully Compatible (dok. 18): semua lulus -> klaim sah; satu hilang -> parsial.
+    // Kriteria Fully Compatible: semua lulus -> klaim sah; satu hilang -> parsial.
     @Test
     fun compatibilityCriteria() {
         val all = ACCEPTANCE_CRITERIA.associateWith { true }
