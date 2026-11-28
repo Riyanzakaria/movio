@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "id.movio.app"
+    // API 37 kini hanya diterbitkan Google sebagai platform minor 37.0
+    // (paket platforms;android-37 polos sudah ditarik dari repositori SDK);
+    // compileSdkMinor=0 adalah padanan persis compileSdk 37 WP0 (dok. 38).
     compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "id.movio.app"

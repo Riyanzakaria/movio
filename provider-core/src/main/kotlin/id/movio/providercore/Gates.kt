@@ -25,7 +25,12 @@ enum class TechnicalClass {
     Unsupported,
 }
 
-enum class ProofStage { Analyzed, Imported, Loaded, Executed }
+/**
+ * Tangga bukti penuh (aturan pembuktian pemilik): ANALYZED / IMPORTED / LOADED /
+ * EXECUTED / RESOLVED / PLAYBACK VERIFIED. WP0 memakai empat anak tangga pertama;
+ * WP1 melengkapi dua anak tangga resolusi/playback.
+ */
+enum class ProofStage { Analyzed, Imported, Loaded, Executed, Resolved, PlaybackVerified }
 
 enum class SecurityStatus { PendingReview, Passed }
 
