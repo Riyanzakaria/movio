@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marka Cincin Sumber (dok. 24) sebagai vektor ikon peluncur.
+     Geometri persis design/identity/mark.svg: lingkaran r16.5 pada viewBox 48,
+     tiga busur 100 derajat berjeda 20 derajat diputar -35 derajat, digambar
+     sebagai tiga path busur eksplisit (VectorDrawable tidak mendukung
+     stroke-dasharray). Grup diskalakan 1.5x + geser 18 agar marka duduk di
+     zona aman ikon adaptif 108. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="18"
+        android:translateY="18"
+        android:scaleX="1.5"
+        android:scaleY="1.5">
+        <path
+            android:pathData="M37.52,14.54 A16.5,16.5 0 0,1 30.97,38.95"
+            android:strokeColor="#FAFAF8"
+            android:strokeWidth="4.4"
+            android:strokeLineCap="round"
+            android:fillColor="@android:color/transparent" />
+        <path
+            android:pathData="M25.44,40.44 A16.5,16.5 0 0,1 7.56,22.56"
+            android:strokeColor="#FAFAF8"
+            android:strokeWidth="4.4"
+            android:strokeLineCap="round"
+            android:fillColor="@android:color/transparent" />
+        <path
+            android:pathData="M9.05,17.03 A16.5,16.5 0 0,1 33.46,10.48"
+            android:strokeColor="#FAFAF8"
+            android:strokeWidth="4.4"
+            android:strokeLineCap="round"
+            android:fillColor="@android:color/transparent" />
+        <path
+            android:pathData="M20.8,17.8 L20.8,30.2 L30.4,24 Z"
+            android:fillColor="#FF5C47"
+            android:strokeColor="#FF5C47"
+            android:strokeWidth="2.4"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
