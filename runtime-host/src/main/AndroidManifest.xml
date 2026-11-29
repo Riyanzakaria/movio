@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:usesCleartextTraffic="true">
+        <!-- Server HTTP lokal (127.0.0.1:17890, bertoken) di proses utama.
+             Tidak pernah memuat kode extension; semua pekerjaan extension
+             diteruskan ke proses host di bawah lewat Messenger. -->
+        <service
+            android:name="id.streamingmodular.companion.CompanionService"
+            android:exported="false" />
+        <!-- Host extension CloudStream (.cs3) — satu-satunya tempat kode
+             extension hidup. -->
+        <service
+            android:name="id.streamingmodular.companion.ExtHostService"
+            android:exported="false"
+            android:process=":ext" />
+        <!-- Host Python (Chaquopy) untuk addon Kodi. -->
+        <service
+            android:name="id.streamingmodular.companion.PyHostService"
+            android:exported="false"
+            android:process=":py" />
+        <!-- Host JavaScript (QuickJS). -->
+        <service
+            android:name="id.streamingmodular.companion.JsHostService"
+            android:exported="false"
+            android:process=":js" />
+    </application>
+
+</manifest>

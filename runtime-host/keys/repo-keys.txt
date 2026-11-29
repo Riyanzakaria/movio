@@ -1,0 +1,5 @@
+# Kunci publik per repository untuk verifikasi tanda tangan .cs3 (satu per baris).
+# Format: <repoId> <base64 kunci publik RSA X.509>
+# Plugin yang diimpor dengan repoId WAJIB bertanda tangan kunci repository itu;
+# repository yang belum terdaftar di sini ditolak dengan REPO_KEY_UNKNOWN.
+# Pin SHA-256 (pins.txt) tetap menjadi jangkar baseline hasil review manual.

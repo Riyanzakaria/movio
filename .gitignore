@@ -7,3 +7,8 @@ captures/
 .externalNativeBuild/
 .cxx/
 .DS_Store
+# Aset runtime Python + pustaka native runtime-host: berkas biner besar yang
+# disiapkan dari proyek companion dan disinkronkan saat build (lihat
+# runtime-host/README.md) — tidak disimpan di repo.
+/runtime-host/src/main/assets/
+/runtime-host/src/main/jniLibs/

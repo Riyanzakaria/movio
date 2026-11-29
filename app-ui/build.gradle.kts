@@ -30,6 +30,14 @@ android {
         compose = true
     }
 
+    // Pustaka native runtime (Chaquopy, QuickJS) diekstrak saat pemasangan —
+    // cara paling andal memuat .so dari APK di semua perangkat.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -37,10 +45,18 @@ android {
     // Kotlin bawaan AGP 9 mengikuti target Java 17 di atas.
 }
 
+// Satu-satunya salinan anotasi JetBrains yang boleh ada di classpath akhir
+// adalah org.jetbrains:annotations yang baru; annotations-java5 lama
+// (dibawa salah satu dependensi runtime) menduplikat kelas yang sama persis.
+configurations.configureEach {
+    exclude(group = "org.jetbrains", module = "annotations-java5")
+}
+
 dependencies {
     implementation(project(":domain"))
     implementation(project(":companion-client"))
     implementation(project(":http-adapters"))
+    implementation(project(":runtime-host"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -22,10 +22,13 @@ dependencyResolutionManagement {
 rootProject.name = "Movio"
 
 // Struktur modul: app-ui -> domain -> provider-core, plus jembatan
-// companion-client & http-adapters. Ekosistem JavaScript berjalan lewat
-// companion, jadi tidak ada modul js-bridge di aplikasi utama.
+// companion-client & http-adapters. Runtime provider (host CloudStream,
+// Python, dan JavaScript) tinggal di modul runtime-host dan berjalan sebagai
+// proses-proses terpisah di dalam aplikasi yang sama, jadi tidak ada modul
+// js-bridge di lapisan UI.
 include(":app-ui")
 include(":domain")
 include(":provider-core")
 include(":companion-client")
 include(":http-adapters")
+include(":runtime-host")
