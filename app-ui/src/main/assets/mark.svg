@@ -1,9 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Movio">
-  <!-- Movio mark: ring of three source arcs around one play core.
-       Geometry: circle r=16.5, circumference 103.67; dash 28.79 = 100 deg arc, gap 5.76 = 20 deg. -->
-  <circle cx="24" cy="24" r="16.5" fill="none" stroke="#FAFAF8" stroke-width="4.4"
-          stroke-linecap="round" stroke-dasharray="28.79 5.76"
-          transform="rotate(-35 24 24)"/>
-  <path d="M20.8 17.8 L20.8 30.2 L30.4 24 Z" fill="#FF5C47" stroke="#FF5C47"
-        stroke-width="2.4" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Movio Monumen mark (white)</title>
+  <path d="M28 208 L28 48 L84 48 L128 152 L172 48 L228 48 L228 208 L172 208 L172 98 L128 202 L84 98 L84 208 Z" fill="#FFFFFF"/>
 </svg>

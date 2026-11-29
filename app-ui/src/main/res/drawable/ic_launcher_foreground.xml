@@ -1,43 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Marka Cincin Sumber sebagai vektor ikon peluncur.
-     Geometri persis marka di assets/mark.svg: lingkaran r16.5 pada viewBox 48,
-     tiga busur 100 derajat berjeda 20 derajat diputar -35 derajat, digambar
-     sebagai tiga path busur eksplisit (VectorDrawable tidak mendukung
-     stroke-dasharray). Grup diskalakan 1.5x + geser 18 agar marka duduk di
-     zona aman ikon adaptif 108. -->
+<!-- Garda depan ikon peluncur: marka Monumen (huruf M gambar-sendiri)
+     dalam zona aman ikon adaptif, diskalakan 0,72 dari kanvas 256
+     di sekeliling titik tengahnya. Latar memakai warna
+     ic_launcher_background (#0A0A0E). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="256"
+    android:viewportHeight="256">
     <group
-        android:translateX="18"
-        android:translateY="18"
-        android:scaleX="1.5"
-        android:scaleY="1.5">
+        android:pivotX="128"
+        android:pivotY="128"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
         <path
-            android:pathData="M37.52,14.54 A16.5,16.5 0 0,1 30.97,38.95"
-            android:strokeColor="#FAFAF8"
-            android:strokeWidth="4.4"
-            android:strokeLineCap="round"
-            android:fillColor="@android:color/transparent" />
-        <path
-            android:pathData="M25.44,40.44 A16.5,16.5 0 0,1 7.56,22.56"
-            android:strokeColor="#FAFAF8"
-            android:strokeWidth="4.4"
-            android:strokeLineCap="round"
-            android:fillColor="@android:color/transparent" />
-        <path
-            android:pathData="M9.05,17.03 A16.5,16.5 0 0,1 33.46,10.48"
-            android:strokeColor="#FAFAF8"
-            android:strokeWidth="4.4"
-            android:strokeLineCap="round"
-            android:fillColor="@android:color/transparent" />
-        <path
-            android:pathData="M20.8,17.8 L20.8,30.2 L30.4,24 Z"
-            android:fillColor="#FF5C47"
-            android:strokeColor="#FF5C47"
-            android:strokeWidth="2.4"
-            android:strokeLineJoin="round" />
+            android:pathData="M28,208 L28,48 L84,48 L128,152 L172,48 L228,48 L228,208 L172,208 L172,98 L128,202 L84,98 L84,208 Z"
+            android:fillColor="#FFFFFF" />
     </group>
 </vector>

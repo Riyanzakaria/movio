@@ -1,5 +1,6 @@
 package id.movio.app.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.AppSettings
@@ -67,7 +69,7 @@ import id.movio.app.ui.components.FilterSheet
 import id.movio.app.ui.components.GroupedTitleCard
 import id.movio.app.ui.components.HistoryIcon
 import id.movio.app.ui.components.HomeSkeleton
-import id.movio.app.ui.components.MovioMark
+import id.movio.app.R
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.components.PosterSkeleton
 import id.movio.app.ui.components.RefreshIcon
@@ -176,9 +178,11 @@ fun BerandaScreen(
                 .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MovioMark(modifier = Modifier.size(30.dp))
-            Spacer(modifier = Modifier.size(MovioSpacing.Sm))
-            Text(text = "movio", style = MovioType.Wordmark, color = MovioColors.TextPrimary)
+            Image(
+                painter = painterResource(R.drawable.movio_lockup),
+                contentDescription = "Movio",
+                modifier = Modifier.height(30.dp),
+            )
             Spacer(modifier = Modifier.weight(1f))
             CircleIconButton(icon = SearchIcon, label = "Cari", onClick = onOpenSearch)
             Spacer(modifier = Modifier.width(MovioSpacing.Sm))
