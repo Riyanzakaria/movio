@@ -206,7 +206,7 @@ class JsManager(private val ctx: Context) {
         .put("bridgeApi", Keys.JS_BRIDGE_API_VERSION).put("enabled", Keys.JS_BRIDGE_ENABLED)
         .put("nativeAvailable", JsNative.available).put("pid", android.os.Process.myPid())
 
-    /** Audit permukaan global konteks segar (gerbang G5). */
+    /** Audit permukaan global pada konteks segar. */
     fun globalsAudit(): JSONObject {
         if (!Keys.JS_BRIDGE_ENABLED) throw CallException(Err.JS_BRIDGE_DISABLED, "Bridge JS nonaktif di build ini")
         if (!JsNative.available) throw CallException(Err.LOAD_FAILED, "libmoviojs.so tidak tersedia")

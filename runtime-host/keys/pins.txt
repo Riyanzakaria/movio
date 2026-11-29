@@ -1,10 +1,10 @@
 # Pin SHA-256 per build extension yang sudah direview manual (satu per baris).
 # Pin = izin MEMUAT untuk pengujian kompatibilitas, BUKAN izin konten/playback.
-# ToonTales v5 (repo phisher98) — dipin 27 Nov 2026 khusus uji muat gerbang API; provider TIDAK diaktifkan.
+# ToonTales v5 (repo phisher98) — dipin khusus pengujian muat; provider TIDAK diaktifkan.
 878f1d60ffd7a8eee4360e558a1a4f329cf3738de9ca85afbcdbf10dcc3bb17a
 
-# --- 45 plugin pihak ketiga hasil ingestion dok. 21 (28 Nov 2026) — pin untuk uji T1-T3/T4/T5 dok. 22.
-# --- Pin di sini = izin memuat di companion uji setelah scan statis; BUKAN izin konten/playback.
+# --- 45 plugin pihak ketiga.
+# --- Pin di sini = izin memuat di runtime sesudah pemindaian statis; BUKAN izin konten/playback.
 # indostream/Anichin v6
 491ef64ecb53af4371082cd6145d5face22279fc4d95d008a2a2b1138531091c
 # indostream/Animasu v18

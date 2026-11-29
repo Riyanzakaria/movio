@@ -1,25 +1,25 @@
-# Hibah review companion per pin (format: <sha256> network=h1,h2 fixture=<base> scope=<nama>).
-# Budi: live T5 — host edukasi pemerintah publik, sesuai manifest DEX (satu-satunya host yang dirujuk).
+# Izin jaringan runtime per pin plugin (format: <sha256> network=h1,h2 fixture=<base> scope=<nama>).
+# Budi — host edukasi pemerintah publik, sesuai manifest plugin (satu-satunya host yang dirujuk).
 8a868e01f6fc89e97793be79cedff369850ec4f9efdc24366ba7901415419137 network=budi.kemendikdasmen.go.id
-# Fixture T4: egress hanya ke server fixture lokal emulator (10.0.2.2:18080) via rewriter companion.
-# CATATAN dok. 37 (28 Nov 2026): hibah fixture Dubbindo DIGANTI hibah live di bawah
-# (ronde uji putar sumber asli, ADR-007) — untuk mengulang T4 Dubbindo, pulihkan baris ini:
+# Fixture: lalu lintas hanya ke server fixture lokal emulator (10.0.2.2:18080)
+# lewat penulisan-ulang alamat oleh runtime.
+# Catatan: izin fixture Dubbindo DIGANTI izin live-nya di bagian bawah —
+# untuk mengulang pengujian fixture Dubbindo, pulihkan baris ini:
 # 92257686... network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=dubbindo
 e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=layaranime
 21060e44e73398f189700f39d02fe238228a7c678a5732fd6f0171cea5ddef87 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=pencurimovie
 527c442274ffa62662eb1b3b7b2611c3be856852cd68083ad5726932d771c0bf network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=klikxxi
-# --- Ronde uji putar SUMBER ASLI (dok. 37, 28 Nov 2026, ADR-007): hibah live per pin,
-# host = daftar host yang dirujuk DEX plugin itu sendiri (SCAN-KEAMANAN.json dok. 22).
-# Hak konten semua kandidat: Unknown — hasil wajib berlabel "hak konten belum terverifikasi".
+# --- Izin live per pin: host = daftar host yang dirujuk kode plugin itu sendiri.
+# Hak konten semua kandidat di bagian ini belum terverifikasi — tampilkan apa adanya.
 # indostream/Anichin v6
 491ef64ecb53af4371082cd6145d5face22279fc4d95d008a2a2b1138531091c network=anichin.moe,bingezove.com,callistanise.com,hgcloud.to,minochinos.com,morencius.com,nuvorel.top,ok.ru,playmogo.com,rubystm.com,rubyvidhub.com,ryderjet.com,strwish.com,turbovidhls.com,upbolt.net,vidhide.com,vidhidepre.com,vidhidepro.com
-# indostream/Dubbindo v5 (menggantikan hibah fixture T4 untuk pin ini)
+# indostream/Dubbindo v5 (menggantikan izin fixture untuk pin ini)
 92257686d21d180f6160562968da4a59a8ff025ce99c03f4c09f14603375d0f9 network=www.dubbindo.site,dubbindo.site
 # indostream/Kuramanime v44
 727b97268232e87605c77d4f463c54f911dcefc830cdba210bf7ea5808ab9060 network=v20.kuramanime.ing,embedrise.com,kuramadrive.com,kuramalink.app,lbx.to,nyomo.my.id,ridoo.net,streamhide.to,streamruby.com,www.linkbox.to,linkbox.to
-# indostream/Otakudesu v21 — ronde extractor host: + desustream.com (gerbang
-# membuktikan rantai mirror loadLinks dirujuk ke link.desustream.com).
+# indostream/Otakudesu v21 — termasuk desustream.com (rantai cermin loadLinks
+# merujuk ke link.desustream.com).
 3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co
-# indostream/Samehadaku v29 — ronde extractor host: + blogger.com (server bawaan
-# halaman episode adalah embed www.blogger.com; terbukti dari halaman episode live).
+# indostream/Samehadaku v29 — termasuk blogger.com (halaman episode adalah
+# embed www.blogger.com).
 33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com
