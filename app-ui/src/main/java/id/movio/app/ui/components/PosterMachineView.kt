@@ -41,6 +41,7 @@ import id.movio.domain.PosterMachine
 fun PosterMachineView(
     spec: PosterMachine.PosterSpec,
     modifier: Modifier = Modifier,
+    showText: Boolean = true,
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -107,7 +108,7 @@ fun PosterMachineView(
             )
         }
 
-        Column(
+        if (showText) Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = (18f * scale).dp, end = (12f * scale).dp, bottom = (20f * scale).dp),

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
@@ -48,6 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import id.movio.app.ui.components.ChevronLeftIcon
+import id.movio.app.ui.components.LockIcon
+import id.movio.app.ui.components.NextIcon
+import id.movio.app.ui.components.PauseIcon
+import id.movio.app.ui.components.PipIcon
+import id.movio.app.ui.components.PlayIcon
+import id.movio.app.ui.components.PrevIcon
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -77,6 +85,8 @@ data class PlayerUiState(
     val hud: HudInfo?,
     val coachVisible: Boolean,
     val ambient: Color,
+    /** Label kualitas kandidat yang sedang diputar, mis. "1080p" — dari data tautan nyata. */
+    val qualityLabel: String,
 )
 
 interface PlayerActions {
@@ -87,6 +97,7 @@ interface PlayerActions {
     fun prevEpisode()
     fun nextEpisode()
     fun openSheet(sheet: PlayerSheet)
+    fun pip()
     fun lock()
     fun unlock()
     fun dismissCoach()
@@ -372,7 +383,12 @@ private fun LockedOverlay(onUnlock: () -> Unit) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = "🔒", style = MovioType.Body)
+            Icon(
+                imageVector = LockIcon,
+                contentDescription = "Layar terkunci — tekan dan tahan untuk membuka",
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(28.dp),
+            )
         }
         Text(
             text = "Layar terkunci — tekan dan tahan gembok untuk membuka",
@@ -401,7 +417,11 @@ private fun ControlsOverlay(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) {
-                Text(text = "‹", style = MovioType.Title, color = MovioColors.TextPrimary)
+                Icon(
+                    imageVector = ChevronLeftIcon,
+                    contentDescription = "Kembali",
+                    tint = MovioColors.TextPrimary,
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -410,31 +430,57 @@ private fun ControlsOverlay(
                     color = MovioColors.TextPrimary,
                     maxLines = 1,
                 )
-                val sub = listOfNotNull(state.episodeLabel, "Sumber: ${state.sourceName}")
-                    .joinToString(" · ")
-                Text(text = sub, style = MovioType.Caption, color = MovioColors.TextSecondary, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.episodeLabel != null) {
+                        Text(
+                            text = state.episodeLabel,
+                            style = MovioType.Caption,
+                            color = MovioColors.TextSecondary,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+                    }
+                    // Chip sumber menampilkan nama sumber saja, tanpa angka tambahan.
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(MovioRadius.Chip))
+                            .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f))
+                            .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
+                    ) {
+                        Text(
+                            text = state.sourceName,
+                            style = MovioType.Caption,
+                            color = MovioColors.TextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-            TextButton2("Kecepatan") { actions.openSheet(PlayerSheet.Speed) }
-            TextButton2("Kualitas") { actions.openSheet(PlayerSheet.Quality) }
-            TextButton2("Audio & Subtitle") { actions.openSheet(PlayerSheet.AudioSubtitle) }
-            TextButton2("Kunci layar") { actions.lock() }
         }
 
         Spacer(modifier = Modifier.weight(1f))
 
+        // Klaster tengah: petunjuk ketuk dua kali mengapit lingkaran koral
+        // putar/jeda; episode sebelumnya/berikutnya tombol ikon kecil di luarnya.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { actions.prevEpisode() }, enabled = hasPrev) {
-                Text(
-                    text = "⏮",
-                    style = MovioType.Title,
-                    color = if (hasPrev) MovioColors.TextPrimary else MovioColors.TextDisabled,
+                Icon(
+                    imageVector = PrevIcon,
+                    contentDescription = "Episode sebelumnya",
+                    tint = if (hasPrev) MovioColors.TextPrimary else MovioColors.TextDisabled,
                 )
             }
-            Spacer(modifier = Modifier.width(MovioSpacing.Lg))
+            Spacer(modifier = Modifier.width(MovioSpacing.Md))
+            Text(
+                text = "−10 dtk · ketuk dua kali",
+                style = MovioType.Caption,
+                color = MovioColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.width(MovioSpacing.Md))
             IconButton(
                 onClick = { actions.togglePlay() },
                 modifier = Modifier
@@ -442,47 +488,59 @@ private fun ControlsOverlay(
                     .clip(RoundedCornerShape(36.dp))
                     .background(MovioColors.Accent),
             ) {
-                Text(
-                    text = if (state.isPlaying) "⏸" else "▶",
-                    style = MovioType.Title,
-                    color = MovioColors.OnAccent,
+                Icon(
+                    imageVector = if (state.isPlaying) PauseIcon else PlayIcon,
+                    contentDescription = if (state.isPlaying) "Jeda" else "Putar",
+                    tint = MovioColors.OnAccent,
+                    modifier = Modifier.size(32.dp),
                 )
             }
-            Spacer(modifier = Modifier.width(MovioSpacing.Lg))
+            Spacer(modifier = Modifier.width(MovioSpacing.Md))
+            Text(
+                text = "+10 dtk · ketuk dua kali",
+                style = MovioType.Caption,
+                color = MovioColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.width(MovioSpacing.Md))
             IconButton(onClick = { actions.nextEpisode() }, enabled = hasNext) {
-                Text(
-                    text = "⏭",
-                    style = MovioType.Title,
-                    color = if (hasNext) MovioColors.TextPrimary else MovioColors.TextDisabled,
+                Icon(
+                    imageVector = NextIcon,
+                    contentDescription = "Episode berikutnya",
+                    tint = if (hasNext) MovioColors.TextPrimary else MovioColors.TextDisabled,
                 )
             }
         }
 
         Spacer(modifier = Modifier.weight(1f))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Bilah bawah: seekbar lebar penuh, waktu di bawah kedua ujungnya,
+        // lalu pil aksi di kanan bawah.
+        Slider(
+            value = scrubbing ?: if (state.durationMs > 0) {
+                (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+            } else {
+                0f
+            },
+            onValueChange = { scrubbing = it },
+            onValueChangeFinished = {
+                scrubbing?.let { actions.seekTo((it * state.durationMs).toLong()) }
+                scrubbing = null
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = SliderDefaults.colors(
+                thumbColor = MovioColors.Accent,
+                activeTrackColor = MovioColors.Accent,
+                inactiveTrackColor = MovioColors.SurfaceRaised,
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
                 text = formatTime((scrubbing?.times(state.durationMs.coerceAtLeast(0)))?.toLong() ?: state.positionMs),
                 style = MovioType.Caption,
                 color = MovioColors.TextPrimary,
-            )
-            Slider(
-                value = scrubbing ?: if (state.durationMs > 0) {
-                    (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                } else {
-                    0f
-                },
-                onValueChange = { scrubbing = it },
-                onValueChangeFinished = {
-                    scrubbing?.let { actions.seekTo((it * state.durationMs).toLong()) }
-                    scrubbing = null
-                },
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = MovioColors.Accent,
-                    activeTrackColor = MovioColors.Accent,
-                    inactiveTrackColor = MovioColors.SurfaceRaised,
-                ),
             )
             Text(
                 text = formatTime(state.durationMs),
@@ -490,19 +548,59 @@ private fun ControlsOverlay(
                 color = MovioColors.TextPrimary,
             )
         }
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PillButton(
+                label = if (state.qualityLabel.isNotBlank()) "Kualitas ${state.qualityLabel}" else "Kualitas",
+            ) { actions.openSheet(PlayerSheet.Quality) }
+            PillButton(label = "Audio & Subtitle") { actions.openSheet(PlayerSheet.AudioSubtitle) }
+            PillButton(label = "Kecepatan") { actions.openSheet(PlayerSheet.Speed) }
+            PillButton(label = "Kunci layar", icon = LockIcon) { actions.lock() }
+            IconButton(
+                onClick = { actions.pip() },
+                modifier = Modifier
+                    .padding(start = MovioSpacing.Sm)
+                    .clip(RoundedCornerShape(MovioRadius.Chip))
+                    .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f)),
+            ) {
+                Icon(
+                    imageVector = PipIcon,
+                    contentDescription = "Gambar dalam gambar",
+                    tint = MovioColors.TextPrimary,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun TextButton2(label: String, onClick: () -> Unit) {
+private fun PillButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(
             containerColor = MovioColors.SurfaceRaised.copy(alpha = 0.85f),
             contentColor = MovioColors.TextPrimary,
         ),
+        shape = RoundedCornerShape(MovioRadius.Chip),
         modifier = Modifier.padding(start = MovioSpacing.Sm),
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(MovioSpacing.Xs))
+        }
         Text(text = label, style = MovioType.Caption)
     }
 }

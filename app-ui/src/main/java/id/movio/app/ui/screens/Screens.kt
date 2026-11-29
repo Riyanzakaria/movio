@@ -1,9 +1,11 @@
 package id.movio.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,11 +21,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -38,22 +46,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.HomeOutcome
 import id.movio.app.data.SearchOutcome
 import id.movio.app.runtime.RuntimeState
 import id.movio.app.runtime.RuntimeStatus
+import id.movio.app.ui.components.AlertIcon
+import id.movio.app.ui.components.BackdropHero
+import id.movio.app.ui.components.CheckCircleIcon
+import id.movio.app.ui.components.CloseIcon
 import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.FilterSheet
 import id.movio.app.ui.components.GroupedTitleCard
+import id.movio.app.ui.components.HistoryIcon
+import id.movio.app.ui.components.HomeSkeleton
 import id.movio.app.ui.components.MovioMark
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.components.PosterSkeleton
+import id.movio.app.ui.components.RefreshIcon
+import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.components.TitleCard
+import id.movio.app.ui.components.TuneIcon
 import id.movio.app.ui.components.kindLabel
+import id.movio.app.ui.components.languageLabel
+import id.movio.app.ui.components.movioEntrance
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -61,10 +84,48 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilter
 import id.movio.domain.CatalogFilterState
 import id.movio.domain.GroupedTitle
+import id.movio.domain.HomeRailData
+import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
+import id.movio.domain.TitleKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/** Tombol ikon lingkaran di bar atas (permukaan terangkat, target 40dp visual). */
+@Composable
+private fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(MovioColors.SurfaceRaised),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** Chip filter sejajar: pilihan langsung diterapkan, tanpa sheet. */
+@Composable
+private fun MovioFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text = label, style = MovioType.Label, maxLines = 1) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MovioColors.Accent,
+            selectedLabelColor = MovioColors.OnAccent,
+            containerColor = MovioColors.SurfaceRaised,
+            labelColor = MovioColors.TextPrimary,
+        ),
+        border = null,
+    )
+}
 
 private sealed interface HomeUi {
     data object Loading : HomeUi
@@ -73,9 +134,10 @@ private sealed interface HomeUi {
 }
 
 /**
- * Beranda: hero + rel per provider dari getMainPage() provider yang
- * terpasang. Keadaan mengikuti peta keadaan: memuat, terisi, sebagian,
- * kosong terbimbing, kosong karena filter, dan galat total.
+ * Beranda: hero sinematik + grup chip filter sejajar + rel per provider
+ * dari getMainPage() provider yang terpasang. Keadaan mengikuti peta
+ * keadaan: memuat, terisi, sebagian, kosong terbimbing, kosong karena
+ * filter, dan galat total.
  */
 @Composable
 fun BerandaScreen(
@@ -84,11 +146,12 @@ fun BerandaScreen(
     onOpenTitle: (SourceTitle) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProvider: () -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onPlayTitle: (SourceTitle) -> Unit = {},
 ) {
     val context = LocalContext.current
     var loadKey by remember { mutableIntStateOf(0) }
     var ui by remember { mutableStateOf<HomeUi>(HomeUi.Loading) }
-    var showFilter by remember { mutableStateOf(false) }
 
     LaunchedEffect(loadKey) {
         ui = HomeUi.Loading
@@ -117,16 +180,9 @@ fun BerandaScreen(
             Spacer(modifier = Modifier.size(MovioSpacing.Sm))
             Text(text = "movio", style = MovioType.Wordmark, color = MovioColors.TextPrimary)
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(onClick = { showFilter = true }) {
-                Text(
-                    text = if (filter.kind != null || filter.language != null) "Filter •" else "Filter",
-                    style = MovioType.Label,
-                    color = MovioColors.TextPrimary,
-                )
-            }
-            TextButton(onClick = onOpenSettings) {
-                Text(text = "Pengaturan", style = MovioType.Label, color = MovioColors.TextPrimary)
-            }
+            CircleIconButton(icon = SearchIcon, label = "Cari", onClick = onOpenSearch)
+            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+            CircleIconButton(icon = TuneIcon, label = "Pengaturan", onClick = onOpenSettings)
         }
 
         when (val s = ui) {
@@ -172,22 +228,15 @@ fun BerandaScreen(
                             HomeContent(
                                 rails = visibleRails,
                                 failures = outcome.failures.map { it.providerName },
+                                filter = filter,
+                                languages = s.languages,
+                                onFilterChange = onFilterChange,
                                 onOpenTitle = onOpenTitle,
+                                onPlayTitle = onPlayTitle,
                                 onRetry = { loadKey++ },
                             )
                         }
                     }
-                }
-                if (showFilter) {
-                    FilterSheet(
-                        current = filter,
-                        languages = s.languages,
-                        onDismiss = { showFilter = false },
-                        onApply = {
-                            onFilterChange(it)
-                            showFilter = false
-                        },
-                    )
                 }
             }
         }
@@ -196,9 +245,13 @@ fun BerandaScreen(
 
 @Composable
 private fun HomeContent(
-    rails: List<id.movio.domain.HomeRailData>,
+    rails: List<HomeRailData>,
     failures: List<String>,
+    filter: CatalogFilterState,
+    languages: List<String>,
+    onFilterChange: (CatalogFilterState) -> Unit,
     onOpenTitle: (SourceTitle) -> Unit,
+    onPlayTitle: (SourceTitle) -> Unit,
     onRetry: () -> Unit,
 ) {
     val hero = rails.first().items.first()
@@ -207,16 +260,35 @@ private fun HomeContent(
         contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
     ) {
         item {
-            HeroCard(item = hero, onClick = { onOpenTitle(hero) })
+            BackdropHero(
+                item = hero,
+                onPlay = { onPlayTitle(hero) },
+                onDetail = { onOpenTitle(hero) },
+            )
         }
-        items(rails) { rail ->
+        item {
+            HomeFilterChips(
+                filter = filter,
+                languages = languages,
+                onFilterChange = onFilterChange,
+            )
+        }
+        itemsIndexed(rails) { railIndex, rail ->
             Column(modifier = Modifier.padding(top = MovioSpacing.Xxl)) {
                 Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
-                    Text(text = rail.section, style = MovioType.Headline, color = MovioColors.TextPrimary)
+                    Text(
+                        text = rail.section,
+                        style = MovioType.Headline,
+                        color = MovioColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = "dari ${rail.providerName}",
                         style = MovioType.Caption,
                         color = MovioColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.height(MovioSpacing.Md))
@@ -224,11 +296,13 @@ private fun HomeContent(
                     contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
                     horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
                 ) {
-                    items(rail.items) { item ->
+                    itemsIndexed(rail.items) { index, item ->
                         TitleCard(
                             item = item,
                             onClick = { onOpenTitle(item) },
-                            modifier = Modifier.width(112.dp),
+                            modifier = Modifier
+                                .width(124.dp)
+                                .movioEntrance(index),
                         )
                     }
                 }
@@ -252,82 +326,57 @@ private fun HomeContent(
     }
 }
 
+/** Grup chip sejajar Beranda: BAHASA dari bahasa provider nyata, JENIS dari TitleKind. */
 @Composable
-private fun HeroCard(item: SourceTitle, onClick: () -> Unit) {
-    Row(
+private fun HomeFilterChips(
+    filter: CatalogFilterState,
+    languages: List<String>,
+    onFilterChange: (CatalogFilterState) -> Unit,
+) {
+    val kinds: List<Pair<TitleKind?, String>> = listOf(
+        null to "Semua",
+        TitleKind.MOVIE to kindLabel(TitleKind.MOVIE),
+        TitleKind.SERIES to kindLabel(TitleKind.SERIES),
+        TitleKind.ANIME to kindLabel(TitleKind.ANIME),
+        TitleKind.ASIAN_DRAMA to kindLabel(TitleKind.ASIAN_DRAMA),
+        TitleKind.LIVE to kindLabel(TitleKind.LIVE),
+        TitleKind.CARTOON to kindLabel(TitleKind.CARTOON),
+    )
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MovioSpacing.ScreenPadding)
-            .clip(RoundedCornerShape(MovioRadius.Card))
-            .background(MovioColors.SurfaceRaised)
-            .padding(MovioSpacing.Lg),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(top = MovioSpacing.Xl),
     ) {
-        PosterImage(
-            title = item.name,
-            posterUrl = item.posterUrl,
-            year = item.year,
-            modifier = Modifier
-                .width(104.dp)
-                .height(156.dp),
-        )
-        Spacer(modifier = Modifier.width(MovioSpacing.Lg))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Pilihan dari ${item.providerName}",
-                style = MovioType.Caption,
-                color = MovioColors.Accent,
-            )
+        if (languages.isNotEmpty()) {
+            Text(text = "BAHASA", style = MovioType.Label, color = MovioColors.TextSecondary)
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-            Text(
-                text = item.name,
-                style = MovioType.Title,
-                color = MovioColors.TextPrimary,
-                maxLines = 3,
-            )
-            val meta = listOfNotNull(
-                item.year?.toString(),
-                kindLabel(item.kind).ifEmpty { null },
-                item.quality,
-            ).joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                Text(text = meta, style = MovioType.BodySmall, color = MovioColors.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm)) {
+                MovioFilterChip(
+                    label = "Semua",
+                    selected = filter.language == null,
+                    onClick = { onFilterChange(filter.copy(language = null)) },
+                )
+                for (code in languages) {
+                    MovioFilterChip(
+                        label = languageLabel(code),
+                        selected = filter.language == code,
+                        onClick = { onFilterChange(filter.copy(language = code)) },
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(MovioSpacing.Md))
-            Button(
-                onClick = onClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MovioColors.Accent,
-                    contentColor = MovioColors.OnAccent,
-                ),
-            ) {
-                Text(text = "Lihat detail", style = MovioType.Label)
-            }
         }
-    }
-}
-
-@Composable
-private fun HomeSkeleton() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(MovioSpacing.ScreenPadding),
-    ) {
-        repeat(2) {
-            Box(
-                modifier = Modifier
-                    .width(140.dp)
-                    .height(20.dp)
-                    .clip(RoundedCornerShape(MovioRadius.Chip))
-                    .background(MovioColors.SurfaceRaised),
-            )
-            Spacer(modifier = Modifier.height(MovioSpacing.Md))
-            Row(horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap)) {
-                repeat(3) { PosterSkeleton(modifier = Modifier.width(104.dp)) }
+        Text(text = "JENIS", style = MovioType.Label, color = MovioColors.TextSecondary)
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm)) {
+            for ((value, label) in kinds) {
+                MovioFilterChip(
+                    label = label,
+                    selected = filter.kind == value,
+                    onClick = { onFilterChange(filter.copy(kind = value)) },
+                )
             }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
         }
     }
 }
@@ -370,6 +419,8 @@ private sealed interface SearchUi {
 /**
  * Cari: satu pintu lintas semua provider. Hasil judul yang sama dari banyak
  * sumber digabung menjadi satu kartu; daftar sumbernya hidup di Detail.
+ * Keadaan awal menampilkan riwayat pencarian nyata dan daftar peringkat
+ * dari rel pertama Beranda dengan nama seksinya sendiri.
  */
 @Composable
 fun CariScreen(
@@ -384,6 +435,16 @@ fun CariScreen(
     var ui by remember { mutableStateOf<SearchUi>(SearchUi.Idle) }
     var showFilter by remember { mutableStateOf(false) }
     var languages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var history by remember { mutableStateOf(AppSettings.searchHistory(context)) }
+    var firstRail by remember { mutableStateOf<HomeRailData?>(null) }
+
+    LaunchedEffect(Unit) {
+        firstRail = try {
+            CatalogRuntime.repository(context).loadHome().rails.firstOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     LaunchedEffect(query, searchKey) {
         val q = query.trim()
@@ -401,6 +462,9 @@ fun CariScreen(
             } catch (e: Exception) {
                 emptyList()
             }
+            // Pencarian yang benar-benar dijalankan masuk riwayat.
+            AppSettings.addSearchHistory(context, q)
+            history = AppSettings.searchHistory(context)
             SearchUi.Ready(outcome)
         } catch (e: Exception) {
             SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
@@ -411,14 +475,22 @@ fun CariScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(MovioSpacing.ScreenPadding),
+                .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(text = "Cari film, serial, anime…", style = MovioType.Body) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = SearchIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(MovioRadius.Chip),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MovioColors.TextPrimary,
                     unfocusedTextColor = MovioColors.TextPrimary,
@@ -429,23 +501,29 @@ fun CariScreen(
                 ),
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { showFilter = true }) {
-                Text(text = "Filter", style = MovioType.Label, color = MovioColors.TextPrimary)
+            if (query.isNotEmpty()) {
+                TextButton(onClick = { query = "" }) {
+                    Text(text = "Batal", style = MovioType.Label, color = MovioColors.Accent)
+                }
             }
+            CircleIconButton(icon = TuneIcon, label = "Filter", onClick = { showFilter = true })
         }
 
         when (val s = ui) {
-            SearchUi.Idle -> Column(
-                modifier = Modifier.padding(MovioSpacing.ScreenPadding),
-            ) {
-                Text(text = "Cari di semua sumbermu", style = MovioType.Headline, color = MovioColors.TextPrimary)
-                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                Text(
-                    text = "Satu pencarian menelusuri semua provider yang kamu pasang. Judul yang sama dari beberapa sumber digabung jadi satu kartu.",
-                    style = MovioType.Body,
-                    color = MovioColors.TextSecondary,
-                )
-            }
+            SearchUi.Idle -> SearchIdleContent(
+                history = history,
+                firstRail = firstRail,
+                onPickHistory = { query = it },
+                onRemoveHistory = { entry ->
+                    AppSettings.removeSearchHistory(context, entry)
+                    history = AppSettings.searchHistory(context)
+                },
+                onClearHistory = {
+                    AppSettings.clearSearchHistory(context)
+                    history = emptyList()
+                },
+                onOpenTitle = onOpenTitle,
+            )
             SearchUi.Loading -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 contentPadding = PaddingValues(MovioSpacing.ScreenPadding),
@@ -527,15 +605,174 @@ fun CariScreen(
     }
 }
 
-/** Koleksi: rumah bagi daftar tontonan dan riwayat putar pengguna. */
+/** Keadaan awal Cari: riwayat nyata + peringkat dari rel pertama Beranda. */
+@Composable
+private fun SearchIdleContent(
+    history: List<String>,
+    firstRail: HomeRailData?,
+    onPickHistory: (String) -> Unit,
+    onRemoveHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenTitle: (GroupedTitle) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(MovioSpacing.ScreenPadding),
+    ) {
+        if (history.isEmpty() && firstRail == null) {
+            item {
+                Text(text = "Cari di semua sumbermu", style = MovioType.Headline, color = MovioColors.TextPrimary)
+                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                Text(
+                    text = "Satu pencarian menelusuri semua provider yang kamu pasang. Judul yang sama dari beberapa sumber digabung jadi satu kartu.",
+                    style = MovioType.Body,
+                    color = MovioColors.TextSecondary,
+                )
+            }
+        }
+        if (history.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Pencarian Terakhir",
+                        style = MovioType.Headline,
+                        color = MovioColors.TextPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onClearHistory) {
+                        Text(text = "Hapus Semua", style = MovioType.Label, color = MovioColors.Accent)
+                    }
+                }
+            }
+            items(history) { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickHistory(entry) }
+                        .padding(vertical = MovioSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = HistoryIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(MovioSpacing.Md))
+                    Text(
+                        text = entry,
+                        style = MovioType.Body,
+                        color = MovioColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onRemoveHistory(entry) }) {
+                        Icon(
+                            imageVector = CloseIcon,
+                            contentDescription = "Hapus “$entry” dari riwayat",
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (firstRail != null) {
+            item {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xl))
+                Text(
+                    text = firstRail.section,
+                    style = MovioType.Headline,
+                    color = MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            }
+            itemsIndexed(firstRail.items.take(5)) { index, item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onOpenTitle(
+                                GroupedTitle(
+                                    key = "${item.providerId}|${item.url}",
+                                    primary = item,
+                                    sources = listOf(item),
+                                ),
+                            )
+                        }
+                        .padding(vertical = MovioSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        style = MovioType.Title,
+                        color = MovioColors.Accent,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    PosterImage(
+                        title = item.name,
+                        posterUrl = item.posterUrl,
+                        year = item.year,
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(72.dp),
+                    )
+                    Spacer(modifier = Modifier.width(MovioSpacing.Md))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            style = MovioType.Label,
+                            color = MovioColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOfNotNull(
+                            item.year?.toString(),
+                            kindLabel(item.kind).ifEmpty { null },
+                            item.quality,
+                        ).joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                text = meta,
+                                style = MovioType.Caption,
+                                color = MovioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Koleksi: kepala sesuai desain + keadaan kosong yang jujur. Isi koleksi
+ * (daftar tontonan & riwayat persisten) belum tersedia — layar ini
+ * tidak menjanjikan aksi simpan yang belum ada, dan tanpa tab.
+ */
 @Composable
 fun KoleksiScreen(onOpenBeranda: () -> Unit) {
-    EmptyState(
-        title = "Koleksi",
-        message = "Daftar tontonan dan riwayatmu akan tinggal di sini, siap dilanjutkan kapan pun.",
-        actionLabel = "Buka Beranda",
-        onAction = onOpenBeranda,
-    )
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
+            Text(text = "Koleksi", style = MovioType.Display, color = MovioColors.TextPrimary)
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(
+                text = "Daftar tontonan dan riwayat putarmu akan tersimpan di sini.",
+                style = MovioType.Body,
+                color = MovioColors.TextSecondary,
+            )
+        }
+        EmptyState(
+            title = "Koleksimu masih kosong",
+            message = "Belum ada judul yang tersimpan. Jelajahi katalog di Beranda untuk menemukan tontonanmu.",
+            actionLabel = "Buka Beranda",
+            onAction = onOpenBeranda,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /**
@@ -564,6 +801,12 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
             style = MovioType.Display,
             color = MovioColors.TextPrimary,
         )
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        Text(
+            text = "Sumber tontonan yang terpasang di aplikasi ini, beserta label hak kontennya.",
+            style = MovioType.Body,
+            color = MovioColors.TextSecondary,
+        )
         Spacer(modifier = Modifier.height(MovioSpacing.Lg))
         when (val s = state) {
             RuntimeState.Loading -> Text(
@@ -572,12 +815,37 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                 color = MovioColors.TextSecondary,
             )
             is RuntimeState.Connected -> {
-                Text(
-                    text = "Runtime tersambung",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(MovioRadius.Card))
+                        .background(MovioColors.SurfaceRaised)
+                        .padding(MovioSpacing.Lg),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${s.providerNames.size} provider terdaftar",
+                                style = MovioType.Headline,
+                                color = MovioColors.TextPrimary,
+                            )
+                            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                            Text(
+                                text = "Runtime tersambung",
+                                style = MovioType.BodySmall,
+                                color = MovioColors.Success,
+                            )
+                        }
+                        IconButton(onClick = { refreshKey++ }) {
+                            Icon(
+                                imageVector = RefreshIcon,
+                                contentDescription = "Segarkan daftar provider",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                 if (s.providerNames.isEmpty()) {
                     Text(
                         text = "Belum ada provider terpasang. Provider yang terpasang " +
@@ -586,27 +854,8 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                         color = MovioColors.TextSecondary,
                     )
                 } else {
-                    Text(
-                        text = "${s.providerNames.size} provider terdaftar:",
-                        style = MovioType.Body,
-                        color = MovioColors.TextSecondary,
-                    )
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     for (entry in s.providers) {
-                        Text(
-                            text = entry.name,
-                            style = MovioType.Body,
-                            color = MovioColors.TextPrimary,
-                        )
-                        Text(
-                            text = entry.rightsLabel,
-                            style = MovioType.Caption,
-                            color = if (entry.rightsVerified) {
-                                MovioColors.TextSecondary
-                            } else {
-                                MovioColors.Authorization.Unknown
-                            },
-                        )
+                        ProviderCard(name = entry.name, rightsLabel = entry.rightsLabel, rightsVerified = entry.rightsVerified)
                         Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     }
                 }
@@ -633,6 +882,71 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                 ) {
                     Text(text = "Coba lagi")
                 }
+            }
+        }
+    }
+}
+
+/** Kartu provider: avatar huruf berwarna deterministik dari palet Poster Mesin. */
+@Composable
+private fun ProviderCard(name: String, rightsLabel: String, rightsVerified: Boolean) {
+    val palettes = remember { PosterMachine.genrePalettes.values.toList() }
+    val palette = palettes[(PosterMachine.fnv1a(name) % palettes.size).toInt()]
+    val avatarBg = remember(palette) {
+        Color(android.graphics.Color.parseColor(palette.first))
+    }
+    val tint = PosterMachine.lighten(palette.first, 0.30)
+    val rightsColor = if (rightsVerified) {
+        MovioColors.Authorization.Verified
+    } else {
+        MovioColors.Authorization.Unknown
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MovioRadius.Card))
+            .background(MovioColors.Surface)
+            .padding(MovioSpacing.Lg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(avatarBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = name.trim().firstOrNull()?.uppercase() ?: "?",
+                style = MovioType.Title,
+                color = Color(tint.r, tint.g, tint.b),
+            )
+        }
+        Spacer(modifier = Modifier.width(MovioSpacing.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MovioType.Body,
+                color = MovioColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (rightsVerified) CheckCircleIcon else AlertIcon,
+                    contentDescription = null,
+                    tint = rightsColor,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(MovioSpacing.Xs))
+                Text(
+                    text = rightsLabel,
+                    style = MovioType.Caption,
+                    color = rightsColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,11 +65,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.UserFacingError
-import id.movio.app.data.PosterLoader
+import id.movio.app.data.PosterArt
 import id.movio.app.player.LinkRacer
 import id.movio.app.player.PlayerRequest
 import id.movio.app.player.PlayerSession
 import id.movio.app.player.StreamHttp
+import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
@@ -498,10 +501,10 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
     }
 
-    // Ambient letterbox dari poster (dok. 23: rona ambient 8% di ruang letterbox).
+    // Ambient letterbox dari poster: rona ambient 8% di ruang letterbox.
     LaunchedEffect(request?.posterUrl) {
         val url = request?.posterUrl ?: return@LaunchedEffect
-        val bmp: Bitmap? = PosterLoader.load(url)
+        val bmp: Bitmap? = PosterArt.loadBitmap(context, url)
         if (bmp != null) ambient = ambientFromBitmap(bmp)
     }
 
@@ -550,6 +553,18 @@ fun PlayerScreen(onBack: () -> Unit) {
             }
             override fun openSheet(s: PlayerSheet) {
                 sheet = s
+            }
+            override fun pip() {
+                val act = activity ?: return
+                try {
+                    act.enterPictureInPictureMode(
+                        android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(android.util.Rational(16, 9))
+                            .build(),
+                    )
+                } catch (e: Exception) {
+                    Log.i(TAG_PLAYER, "gambar-dalam-gambar tidak tersedia di perangkat ini: ${e.message}")
+                }
             }
             override fun lock() {
                 locked = true
@@ -647,6 +662,7 @@ fun PlayerScreen(onBack: () -> Unit) {
                         hud = null,
                         coachVisible = coachVisible,
                         ambient = ambient,
+                        qualityLabel = engine.candidates.getOrNull(engine.candidateIndex)?.qualityLabel ?: "",
                     ),
                     actions = actions,
                     hasPrev = hasPrev,
@@ -748,7 +764,14 @@ private fun PlayerPreview(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TextButton(onClick = onBack) {
-            Text(text = "‹ Kembali", style = MovioType.Label, color = MovioColors.TextPrimary)
+            Icon(
+                imageVector = ChevronLeftIcon,
+                contentDescription = null,
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(MovioSpacing.Xs))
+            Text(text = "Kembali", style = MovioType.Label, color = MovioColors.TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -1025,7 +1048,7 @@ private fun extractAudioOptions(tracks: Tracks): List<AudioOption> {
     return out
 }
 
-/** Warna ambient dari poster: rona dijepit sesuai pengaman dok. 23, dicampur 8% ke latar. */
+/** Warna ambient dari poster: rona dijepit ke rentang aman, dicampur 8% ke latar. */
 private fun ambientFromBitmap(bitmap: Bitmap): Color {
     var r = 0L
     var g = 0L

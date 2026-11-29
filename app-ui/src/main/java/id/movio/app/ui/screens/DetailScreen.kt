@@ -1,24 +1,32 @@
 package id.movio.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,19 +39,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.CompanionCallException
-import id.movio.app.data.UserFacingError
 import id.movio.app.data.SubtitleProbe
+import id.movio.app.data.UserFacingError
+import id.movio.app.player.PlayerRequestFactory
+import id.movio.app.ui.components.AlertIcon
+import id.movio.app.ui.components.ChevronLeftIcon
+import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PosterImage
+import id.movio.app.ui.components.PosterMachineView
 import id.movio.app.ui.components.kindLabel
 import id.movio.app.ui.components.languageLabel
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.EpisodeNormalizer
+import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.SubtitleState
 import id.movio.domain.TitleDetailData
@@ -65,11 +83,14 @@ private sealed interface ProbeUi {
 }
 
 /**
- * Detail judul: metadata, baris senyap sumber, Sheet Ganti Sumber untuk
- * judul multi-sumber, daftar episode, dan keadaan subtitle yang dibuktikan
- * dari sumbernya sebelum memutar.
+ * Detail judul: backdrop 16:9 dengan tombol putar di tengah, judul dan
+ * meta, baris Putar yang selalu mendahului sinopsis, kartu sumber sejajar,
+ * keterangan subtitle yang dibuktikan dari sumbernya, dan daftar episode
+ * berlabel hasil normalisasi domain.
+ *
+ * Anggaran tampilan (batas keras di komponen): judul maks 3 baris, meta 1 baris,
+ * sinopsis pratinjau maks 4 baris, judul baris episode maks 1 baris.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailScreen(
     providerId: String,
@@ -83,9 +104,9 @@ fun DetailScreen(
     var source by remember { mutableStateOf(providerId to url) }
     var loadKey by remember { mutableIntStateOf(0) }
     var ui by remember { mutableStateOf<DetailUi>(DetailUi.Loading) }
-    var showSources by remember { mutableStateOf(false) }
     var selectedData by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<ProbeUi>(ProbeUi.Idle) }
+    var synopsisExpanded by remember(source) { mutableStateOf(false) }
 
     LaunchedEffect(source, loadKey) {
         ui = DetailUi.Loading
@@ -118,103 +139,168 @@ fun DetailScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TextButton(onClick = onBack) {
-            Text(text = "‹ Kembali", style = MovioType.Label, color = MovioColors.TextPrimary)
+    when (val s = ui) {
+        DetailUi.Loading -> id.movio.app.ui.components.DetailSkeleton()
+        is DetailUi.Failed -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(MovioSpacing.ScreenPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = AlertIcon,
+                contentDescription = null,
+                tint = MovioColors.Warning,
+                modifier = Modifier.size(40.dp),
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            Text(
+                text = if (s.empty) "Judul ini tidak bisa dibuka" else "Detail belum bisa dimuat",
+                style = MovioType.Headline,
+                color = MovioColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(
+                text = if (s.empty) {
+                    "Sumber ini tidak mengembalikan detail untuk judul ini. Coba lagi sebentar lagi."
+                } else {
+                    s.reason
+                },
+                style = MovioType.Body,
+                color = MovioColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+            Button(
+                onClick = { loadKey++ },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MovioColors.Accent,
+                    contentColor = MovioColors.OnAccent,
+                ),
+            ) {
+                Text(text = "Coba lagi", style = MovioType.Label)
+            }
+            TextButton(onClick = onBack) {
+                Text(text = "Kembali", style = MovioType.Label, color = MovioColors.TextSecondary)
+            }
         }
-        when (val s = ui) {
-            DetailUi.Loading -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(MovioSpacing.ScreenPadding),
-            ) {
-                Row {
-                    PosterImage(
-                        title = title,
-                        posterUrl = posterUrl,
-                        year = null,
-                        modifier = Modifier
-                            .width(110.dp)
-                            .height(165.dp),
-                    )
-                    Spacer(modifier = Modifier.width(MovioSpacing.Lg))
-                    Text(text = title, style = MovioType.Title, color = MovioColors.TextPrimary)
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                Text(text = "Memuat detail…", style = MovioType.Body, color = MovioColors.TextSecondary)
-            }
-            is DetailUi.Failed -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(MovioSpacing.ScreenPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = if (s.empty) "Judul ini tidak bisa dibuka" else "Detail belum bisa dimuat",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                Text(
-                    text = if (s.empty) {
-                        "Sumber ini tidak mengembalikan detail untuk judul ini. Coba lagi sebentar lagi."
-                    } else {
-                        s.reason
-                    },
-                    style = MovioType.Body,
-                    color = MovioColors.TextSecondary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                Button(
-                    onClick = { loadKey++ },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MovioColors.Accent,
-                        contentColor = MovioColors.OnAccent,
-                    ),
-                ) {
-                    Text(text = "Coba lagi", style = MovioType.Label)
-                }
-            }
-            is DetailUi.Loaded -> {
-                val detail = s.detail
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(MovioSpacing.ScreenPadding),
-                ) {
-                    Row {
-                        PosterImage(
-                            title = detail.name,
+        is DetailUi.Loaded -> {
+            val detail = s.detail
+            val playData = selectedData
+            val selectedIndex = detail.episodes.indexOfFirst { it.data == playData }
+            val play: () -> Unit = {
+                if (playData != null) {
+                    onPlay(
+                        PlayerRequestFactory.build(
+                            detail = detail,
+                            providerId = source.first,
+                            providerName = s.providerName,
+                            data = playData,
+                            siblings = s.siblings,
                             posterUrl = posterUrl,
-                            year = detail.year,
-                            modifier = Modifier
-                                .width(110.dp)
-                                .height(165.dp),
+                            detailUrl = source.second,
+                        ),
+                    )
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
+            ) {
+                item {
+                    DetailBackdrop(
+                        title = detail.name,
+                        posterUrl = posterUrl,
+                        year = detail.year,
+                        canPlay = playData != null,
+                        onBack = onBack,
+                        onPlay = play,
+                    )
+                }
+                item {
+                    Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                        Text(
+                            text = detail.name,
+                            style = MovioType.Display,
+                            color = MovioColors.TextPrimary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.width(MovioSpacing.Lg))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = detail.name, style = MovioType.Title, color = MovioColors.TextPrimary)
-                            val meta = listOfNotNull(
-                                detail.year?.toString(),
-                                kindLabel(detail.kind).ifEmpty { null },
-                                detail.showStatus,
-                            ).joinToString(" · ")
-                            if (meta.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                                Text(text = meta, style = MovioType.BodySmall, color = MovioColors.TextSecondary)
-                            }
-                            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                        val meta = listOfNotNull(
+                            detail.year?.toString(),
+                            kindLabel(detail.kind).ifEmpty { null },
+                            detail.showStatus,
+                        ).joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
                             Text(
-                                text = "Sumber: ${s.providerName}",
-                                style = MovioType.Caption,
+                                text = meta,
+                                style = MovioType.BodySmall,
+                                color = MovioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                // Baris Putar selalu mendahului sinopsis: isi sepanjang apa pun
+                // tidak pernah menggeser tombol putar keluar jangkauan awal.
+                item {
+                    Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                        if (playData != null) {
+                            val playLabel = if (detail.episodes.size > 1 && selectedIndex > 0) {
+                                val number = EpisodeNormalizer.display(
+                                    seriesName = detail.name,
+                                    episode = detail.episodes[selectedIndex],
+                                    fallbackNumber = selectedIndex + 1,
+                                ).number ?: (selectedIndex + 1)
+                                "Putar Episode $number"
+                            } else {
+                                "Putar"
+                            }
+                            Button(
+                                onClick = play,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MovioColors.Accent,
+                                    contentColor = MovioColors.OnAccent,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                            ) {
+                                Text(text = playLabel, style = MovioType.Label)
+                            }
+                        } else {
+                            Text(
+                                text = "Sumber ini tidak menyediakan tautan putar untuk judul ini.",
+                                style = MovioType.Body,
                                 color = MovioColors.TextSecondary,
                             )
-                            if (s.siblings.size > 1) {
-                                TextButton(onClick = { showSources = true }) {
+                        }
+                    }
+                }
+                val plot = detail.plot
+                if (!plot.isNullOrBlank()) {
+                    item {
+                        var overflowed by remember(source, plot) { mutableStateOf(false) }
+                        Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                            Text(
+                                text = plot,
+                                style = MovioType.Body,
+                                color = MovioColors.TextPrimary,
+                                maxLines = if (synopsisExpanded) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { result ->
+                                    if (!synopsisExpanded) overflowed = result.hasVisualOverflow
+                                },
+                            )
+                            if (overflowed || synopsisExpanded) {
+                                TextButton(onClick = { synopsisExpanded = !synopsisExpanded }) {
                                     Text(
-                                        text = "Ganti sumber (${s.siblings.size})",
+                                        text = if (synopsisExpanded) "Tampilkan lebih sedikit" else "Baca selengkapnya",
                                         style = MovioType.Label,
                                         color = MovioColors.Accent,
                                     )
@@ -222,145 +308,80 @@ fun DetailScreen(
                             }
                         }
                     }
-                    val plot = detail.plot
-                    if (!plot.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                        Text(text = plot, style = MovioType.Body, color = MovioColors.TextPrimary)
-                    }
-
-                    val playData = selectedData
-                    if (playData == null) {
+                }
+                item {
+                    Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
                         Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                        Text(
-                            text = "Sumber ini tidak menyediakan tautan putar untuk judul ini.",
-                            style = MovioType.Body,
-                            color = MovioColors.TextSecondary,
-                        )
-                    }
-                    if (playData != null) {
-                        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                        Button(
-                            onClick = {
-                                val epIndex = detail.episodes.indexOfFirst { it.data == playData }
-                                onPlay(
-                                    id.movio.app.player.PlayerRequest(
-                                        title = detail.name,
-                                        providerId = source.first,
-                                        providerName = s.providerName,
-                                        data = playData,
-                                        episodeLabel = if (epIndex >= 0) {
-                                            episodeLabel(detail.episodes[epIndex])
-                                        } else {
-                                            null
-                                        },
-                                        episodes = detail.episodes,
-                                        episodeIndex = epIndex,
-                                        siblings = s.siblings,
-                                        posterUrl = posterUrl,
-                                        detailUrl = source.second,
-                                    ),
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MovioColors.Accent,
-                                contentColor = MovioColors.OnAccent,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Text(text = "Putar", style = MovioType.Label)
+                        Text(text = "Sumber", style = MovioType.Label, color = MovioColors.TextSecondary)
+                        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                        if (s.siblings.isEmpty()) {
+                            Text(
+                                text = s.providerName,
+                                style = MovioType.Body,
+                                color = MovioColors.TextPrimary,
+                            )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                    Text(text = "Subtitle", style = MovioType.Label, color = MovioColors.TextSecondary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                    Text(
-                        text = subtitleText(probe),
-                        style = MovioType.Body,
-                        color = MovioColors.TextPrimary,
-                    )
-
-                    if (detail.episodes.isNotEmpty()) {
+                }
+                if (s.siblings.isNotEmpty()) {
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
+                            horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Md),
+                        ) {
+                            items(s.siblings, key = { "${it.providerId}|${it.url}" }) { sib ->
+                                SourceCard(
+                                    sibling = sib,
+                                    active = sib.providerId == source.first && sib.url == source.second,
+                                    onClick = { source = sib.providerId to sib.url },
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
                         Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                        Text(
-                            text = "Episode (${detail.episodes.size})",
-                            style = MovioType.Headline,
-                            color = MovioColors.TextPrimary,
-                        )
+                        Text(text = "Subtitle", style = MovioType.Label, color = MovioColors.TextSecondary)
                         Spacer(modifier = Modifier.height(MovioSpacing.Xs))
                         Text(
-                            text = "Ketuk episode untuk memilihnya — keterangan subtitle mengikuti pilihan, lalu ketuk Putar.",
-                            style = MovioType.Caption,
-                            color = MovioColors.TextSecondary,
+                            text = subtitleText(probe),
+                            style = MovioType.Body,
+                            color = MovioColors.TextPrimary,
                         )
-                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                        for (ep in detail.episodes) {
-                            val selected = ep.data == selectedData
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = MovioSpacing.Xxl + MovioSpacing.Xxl)
-                                    .clip(RoundedCornerShape(MovioRadius.Button))
-                                    .background(if (selected) MovioColors.SurfaceRaised else MovioColors.Surface)
-                                    .clickable { selectedData = ep.data }
-                                    .padding(horizontal = MovioSpacing.Md, vertical = MovioSpacing.Sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = episodeLabel(ep),
-                                    style = MovioType.Body,
-                                    color = if (selected) MovioColors.Accent else MovioColors.TextPrimary,
-                                )
-                            }
+                    }
+                }
+                if (detail.episodes.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+                            Text(
+                                text = "Episode (${detail.episodes.size})",
+                                style = MovioType.Headline,
+                                color = MovioColors.TextPrimary,
+                            )
                             Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                            Text(
+                                text = "Ketuk episode untuk memilihnya — keterangan subtitle mengikuti pilihan, lalu ketuk Putar.",
+                                style = MovioType.Caption,
+                                color = MovioColors.TextSecondary,
+                            )
+                            Spacer(modifier = Modifier.height(MovioSpacing.Md))
                         }
                     }
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                }
-
-                if (showSources) {
-                    ModalBottomSheet(
-                        onDismissRequest = { showSources = false },
-                        containerColor = MovioColors.Surface,
-                    ) {
-                        Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
-                            Text(text = "Ganti sumber", style = MovioType.Title, color = MovioColors.TextPrimary)
-                            Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                            for (sib in s.siblings) {
-                                val active = sib.providerId == source.first && sib.url == source.second
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = MovioSpacing.Xxl + MovioSpacing.Xxl)
-                                        .clip(RoundedCornerShape(MovioRadius.Button))
-                                        .background(if (active) MovioColors.SurfaceRaised else MovioColors.Surface)
-                                        .clickable {
-                                            showSources = false
-                                            if (!active) source = sib.providerId to sib.url
-                                        }
-                                        .padding(MovioSpacing.Md),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = sib.providerName,
-                                            style = MovioType.Body,
-                                            color = if (active) MovioColors.Accent else MovioColors.TextPrimary,
-                                        )
-                                        val sub = listOfNotNull(
-                                            languageLabel(sib.providerLang).ifEmpty { null },
-                                            sib.quality,
-                                        ).joinToString(" · ")
-                                        if (sub.isNotEmpty()) {
-                                            Text(text = sub, style = MovioType.Caption, color = MovioColors.TextSecondary)
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                            }
-                            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+                    itemsIndexed(detail.episodes, key = { index, ep -> "$index|${ep.data}" }) { index, ep ->
+                        EpisodeRow(
+                            detail = detail,
+                            episode = ep,
+                            index = index,
+                            selected = ep.data == selectedData,
+                            onClick = { selectedData = ep.data },
+                        )
+                        if (index < detail.episodes.lastIndex) {
+                            HorizontalDivider(
+                                color = MovioColors.Line,
+                                modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding),
+                            )
                         }
                     }
                 }
@@ -369,13 +390,198 @@ fun DetailScreen(
     }
 }
 
-private fun episodeLabel(ep: id.movio.domain.EpisodeData): String {
-    val name = ep.name?.takeIf { it.isNotBlank() }
-    return when {
-        ep.season != null && ep.episode != null -> "S${ep.season} · E${ep.episode}" + (name?.let { " — $it" } ?: "")
-        ep.episode != null -> "Episode ${ep.episode}" + (name?.let { " — $it" } ?: "")
-        name != null -> name
-        else -> "Episode"
+/** Kepala Detail: backdrop 16:9 dari poster, tombol kembali lingkaran berscrim, tombol putar koral besar di tengah. */
+@Composable
+private fun DetailBackdrop(
+    title: String,
+    posterUrl: String?,
+    year: Int?,
+    canPlay: Boolean,
+    onBack: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f),
+    ) {
+        PosterImage(
+            title = title,
+            posterUrl = posterUrl,
+            year = year,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Scrim atas untuk keterbacaan tombol kembali, scrim bawah menyambung ke latar.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent,
+                            MovioColors.Bg,
+                        ),
+                        startY = 0f,
+                        endY = Float.POSITIVE_INFINITY,
+                    ),
+                ),
+        )
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(MovioSpacing.Md)
+                .size(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MovioColors.Scrim),
+        ) {
+            Icon(
+                imageVector = ChevronLeftIcon,
+                contentDescription = "Kembali",
+                tint = MovioColors.TextPrimary,
+            )
+        }
+        if (canPlay) {
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(MovioColors.Accent),
+            ) {
+                Icon(
+                    imageVector = PlayIcon,
+                    contentDescription = "Putar",
+                    tint = MovioColors.OnAccent,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Kartu satu sumber: yang terpilih berbingkai koral dengan label "Dipakai"; ketuk = ganti sumber langsung. */
+@Composable
+private fun SourceCard(sibling: SourceTitle, active: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(180.dp)
+            .clip(RoundedCornerShape(MovioRadius.Card))
+            .background(MovioColors.Surface)
+            .border(
+                width = if (active) 1.5.dp else 1.dp,
+                color = if (active) MovioColors.Accent else MovioColors.Line,
+                shape = RoundedCornerShape(MovioRadius.Card),
+            )
+            .clickable(enabled = !active, onClick = onClick)
+            .padding(MovioSpacing.Md),
+    ) {
+        Text(
+            text = sibling.providerName,
+            style = MovioType.Body,
+            color = if (active) MovioColors.Accent else MovioColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val sub = listOfNotNull(
+            languageLabel(sibling.providerLang).ifEmpty { null },
+            sibling.quality,
+        ).joinToString(" · ")
+        if (sub.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+            Text(
+                text = sub,
+                style = MovioType.Caption,
+                color = MovioColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (active) {
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(text = "Dipakai", style = MovioType.Label, color = MovioColors.Accent)
+        }
+    }
+}
+
+/**
+ * Baris episode: gambar Poster Mesin 16:9 selebar 104dp, label nomor koral,
+ * judul pendek hasil [EpisodeNormalizer] maks 1 baris, lencana "Sub" bila
+ * episode itu ber-subtitle Indonesia.
+ */
+@Composable
+private fun EpisodeRow(
+    detail: TitleDetailData,
+    episode: id.movio.domain.EpisodeData,
+    index: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val display = EpisodeNormalizer.display(
+        seriesName = detail.name,
+        episode = episode,
+        fallbackNumber = index + 1,
+    )
+    val number = display.number ?: (index + 1)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) MovioColors.SurfaceRaised else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PosterMachineView(
+            spec = PosterMachine.spec(
+                episode.name?.takeIf { it.isNotBlank() } ?: detail.name,
+                PosterMachine.DEFAULT_GENRE,
+                detail.year ?: 0,
+            ),
+            modifier = Modifier
+                .width(104.dp)
+                .aspectRatio(16f / 9f),
+            showText = false,
+        )
+        Spacer(modifier = Modifier.width(MovioSpacing.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            if (display.title.isNotBlank()) {
+                Text(
+                    text = "EPISODE $number",
+                    style = MovioType.Label,
+                    color = MovioColors.Accent,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                Text(
+                    text = display.title,
+                    style = MovioType.Body,
+                    color = if (selected) MovioColors.Accent else MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = "Episode $number",
+                    style = MovioType.Body,
+                    color = if (selected) MovioColors.Accent else MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (display.indonesianSub) {
+            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(MovioRadius.Chip))
+                    .background(MovioColors.Accent)
+                    .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
+            ) {
+                Text(text = "Sub", style = MovioType.Caption, color = MovioColors.OnAccent)
+            }
+        }
     }
 }
 
