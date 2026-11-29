@@ -75,6 +75,7 @@ fun DetailScreen(
     title: String,
     posterUrl: String?,
     onBack: () -> Unit,
+    onPlay: (id.movio.app.player.PlayerRequest) -> Unit = {},
 ) {
     val context = LocalContext.current
     var source by remember { mutableStateOf(providerId to url) }
@@ -225,6 +226,43 @@ fun DetailScreen(
                         Text(text = plot, style = MovioType.Body, color = MovioColors.TextPrimary)
                     }
 
+                    val playData = selectedData
+                    if (playData != null) {
+                        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+                        Button(
+                            onClick = {
+                                val epIndex = detail.episodes.indexOfFirst { it.data == playData }
+                                onPlay(
+                                    id.movio.app.player.PlayerRequest(
+                                        title = detail.name,
+                                        providerId = source.first,
+                                        providerName = s.providerName,
+                                        data = playData,
+                                        episodeLabel = if (epIndex >= 0) {
+                                            episodeLabel(detail.episodes[epIndex])
+                                        } else {
+                                            null
+                                        },
+                                        episodes = detail.episodes,
+                                        episodeIndex = epIndex,
+                                        siblings = s.siblings,
+                                        posterUrl = posterUrl,
+                                        detailUrl = source.second,
+                                    ),
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MovioColors.Accent,
+                                contentColor = MovioColors.OnAccent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                        ) {
+                            Text(text = "Putar", style = MovioType.Label)
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
                     Text(text = "Subtitle", style = MovioType.Label, color = MovioColors.TextSecondary)
                     Spacer(modifier = Modifier.height(MovioSpacing.Xs))
@@ -243,7 +281,7 @@ fun DetailScreen(
                         )
                         Spacer(modifier = Modifier.height(MovioSpacing.Xs))
                         Text(
-                            text = "Ketuk episode untuk memeriksa subtitle dari sumbernya.",
+                            text = "Ketuk episode untuk memilihnya — keterangan subtitle mengikuti pilihan, lalu ketuk Putar.",
                             style = MovioType.Caption,
                             color = MovioColors.TextSecondary,
                         )

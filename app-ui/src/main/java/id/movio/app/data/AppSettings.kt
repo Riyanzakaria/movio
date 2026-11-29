@@ -11,6 +11,7 @@ import id.movio.domain.TitleKind
 object AppSettings {
     private const val FILE = "movio-settings"
     private const val KEY_SHOW_ADULT = "show_adult"
+    private const val KEY_PLAYER_COACH_SEEN = "player_coach_seen"
     private const val KEY_FILTER_KIND = "filter_kind"
     private const val KEY_FILTER_LANGUAGE = "filter_language"
 
@@ -19,6 +20,14 @@ object AppSettings {
 
     fun setShowAdult(context: Context, value: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_SHOW_ADULT, value).apply()
+    }
+
+    /** Coach mark gesture pemutar hanya tampil pada putar pertama. */
+    fun playerCoachSeen(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_PLAYER_COACH_SEEN, false)
+
+    fun setPlayerCoachSeen(context: Context) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_PLAYER_COACH_SEEN, true).apply()
     }
 
     fun filter(context: Context): CatalogFilterState {

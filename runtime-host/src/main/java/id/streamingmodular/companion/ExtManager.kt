@@ -271,9 +271,20 @@ class ExtManager(private val ctx: Context) {
                     val subs = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
                     val ok = p.api.loadLinks(args.getString("data"), false, { subs.add(it) }, { links.add(it) })
                     JSONObject().put("ok", ok).put("links", JSONArray().apply {
-                        synchronized(links) { links.forEach { l -> put(JSONObject().put("name", l.name).put("source", l.source).put("url", l.url).put("quality", l.quality)) } }
+                        synchronized(links) {
+                            links.forEach { l ->
+                                put(JSONObject().put("name", l.name).put("source", l.source).put("url", l.url)
+                                    .put("quality", l.quality).put("referer", l.referer).put("type", l.type.name)
+                                    .put("headers", JSONObject(l.headers)))
+                            }
+                        }
                     }).put("subtitles", JSONArray().apply {
-                        synchronized(subs) { subs.forEach { s -> put(JSONObject().put("lang", s.lang).put("url", s.url)) } }
+                        synchronized(subs) {
+                            subs.forEach { s ->
+                                put(JSONObject().put("lang", s.lang).put("url", s.url)
+                                    .put("headers", s.headers?.let { JSONObject(it) } ?: JSONObject()))
+                            }
+                        }
                     })
                 }
                 else -> throw CallException(Err.METHOD_NOT_SUPPORTED, "Metode tidak dikenal: $method")

@@ -10,6 +10,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import id.movio.app.data.AppSettings
+import id.movio.app.player.PlayerSession
 import id.movio.app.ui.components.FolderIcon
 import id.movio.app.ui.components.GridIcon
 import id.movio.app.ui.components.HomeIcon
@@ -35,6 +37,7 @@ import id.movio.app.ui.screens.CariScreen
 import id.movio.app.ui.screens.DetailScreen
 import id.movio.app.ui.screens.KoleksiScreen
 import id.movio.app.ui.screens.PengaturanScreen
+import id.movio.app.ui.screens.PlayerScreen
 import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioType
@@ -49,6 +52,7 @@ private enum class Destination(val route: String, val label: String, val icon: I
 }
 
 private const val ROUTE_PENGATURAN = "pengaturan"
+private const val ROUTE_PLAYER = "player"
 private const val ROUTE_DETAIL = "detail/{providerId}/{url}/{title}/{poster}"
 
 @Composable
@@ -80,9 +84,17 @@ fun MovioApp() {
         )
     }
 
+    // Jalur uji fixture: extra debug "playUrl" langsung membuka pemutar.
+    LaunchedEffect(Unit) {
+        if (PlayerSession.fixture != null) {
+            navController.navigate(ROUTE_PLAYER)
+        }
+    }
+
     Scaffold(
         containerColor = MovioColors.Bg,
         bottomBar = {
+            if (currentRoute == ROUTE_PLAYER) return@Scaffold
             Column {
                 MiniPlayerShell()
                 NavigationBar(containerColor = MovioColors.Surface) {
@@ -164,7 +176,15 @@ fun MovioApp() {
                     title = entry.arguments?.getString("title") ?: "",
                     posterUrl = entry.arguments?.getString("poster")?.ifEmpty { null },
                     onBack = { navController.popBackStack() },
+                    onPlay = { request ->
+                        PlayerSession.request = request
+                        PlayerSession.fixture = null
+                        navController.navigate(ROUTE_PLAYER)
+                    },
                 )
+            }
+            composable(ROUTE_PLAYER) {
+                PlayerScreen(onBack = { navController.popBackStack() })
             }
         }
     }

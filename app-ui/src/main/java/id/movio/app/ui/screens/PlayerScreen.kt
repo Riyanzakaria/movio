@@ -1,0 +1,1031 @@
+package id.movio.app.ui.screens
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import id.movio.app.data.AppSettings
+import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.PosterLoader
+import id.movio.app.player.PlayerRequest
+import id.movio.app.player.PlayerSession
+import id.movio.app.ui.components.PosterImage
+import id.movio.app.ui.theme.MovioColors
+import id.movio.app.ui.theme.MovioRadius
+import id.movio.app.ui.theme.MovioSpacing
+import id.movio.app.ui.theme.MovioType
+import id.movio.domain.LinkOrdering
+import id.movio.domain.PlaybackEligibility
+import id.movio.domain.ResolvedStreams
+import id.movio.domain.SourceTitle
+import id.movio.domain.StreamLink
+import id.movio.domain.SubtitleTrack
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val TAG_START = "MovioStart"
+private const val TAG_PLAYER = "MovioPlayer"
+private const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"
+
+private sealed interface PlayPhase {
+    data object Preview : PlayPhase
+    data object Resolving : PlayPhase
+    data object Playing : PlayPhase
+    data class Blocked(val message: String) : PlayPhase
+    data class Failed(val reason: String) : PlayPhase
+}
+
+/** Bidang non-UI yang dibaca listener pemutar (semua di utas utama). */
+private class EngineState {
+    var candidates: List<StreamLink> = emptyList()
+    var candidateIndex: Int = 0
+    var triedSources: MutableSet<String> = mutableSetOf()
+    var tapStartedAtMs: Long = 0L
+    var firstFrameAtMs: Long = 0L
+    var rebufferedAfterFirstFrame: Boolean = false
+    var stabilityLogged: Boolean = false
+    var sourceName: String = ""
+    var onFirstFrame: () -> Unit = {}
+    var onError: (PlaybackException) -> Unit = {}
+    var onStateChanged: (Int) -> Unit = {}
+    var onEnded: () -> Unit = {}
+}
+
+private data class AudioOption(val label: String, val group: Tracks.Group, val trackIndex: Int)
+
+/**
+ * Layar Player: pratinjau potret (sesuai set desain) lalu putar layar penuh
+ * landscape. Rantai: Detail -> resolusi loadLinks lewat runtime -> gerbang
+ * empat sumbu -> Media3 memutar di dalam aplikasi.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val activity = remember(context) { context as? Activity }
+    val scope = rememberCoroutineScope()
+    val fixture = PlayerSession.fixture
+    val request = PlayerSession.request
+
+    if (request == null && fixture == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(MovioSpacing.ScreenPadding),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = "Belum ada yang dipilih untuk diputar", style = MovioType.Headline, color = MovioColors.TextPrimary)
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            Text(
+                text = "Buka sebuah judul dari Beranda atau Cari, lalu ketuk Putar.",
+                style = MovioType.Body,
+                color = MovioColors.TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+            Button(
+                onClick = onBack,
+                colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+            ) { Text(text = "Kembali", style = MovioType.Label) }
+        }
+        return
+    }
+
+    val title = request?.title ?: fixture!!.title
+    var phase by remember { mutableStateOf<PlayPhase>(PlayPhase.Preview) }
+    var providerId by remember { mutableStateOf(request?.providerId ?: "") }
+    var providerName by remember { mutableStateOf(request?.providerName ?: "Fixture lokal") }
+    var currentData by remember { mutableStateOf(request?.data ?: "") }
+    var episodeIndex by remember { mutableIntStateOf(request?.episodeIndex ?: -1) }
+    var resolved by remember { mutableStateOf<ResolvedStreams?>(null) }
+    var selectedSubtitle by remember { mutableStateOf<SubtitleTrack?>(null) }
+    var subtitleTouched by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(1f) }
+    var locked by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(false) }
+    var slowSource by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var ended by remember { mutableStateOf(false) }
+    var countdown by remember { mutableStateOf<Int?>(null) }
+    var firstFrameTick by remember { mutableLongStateOf(0L) }
+    var audioOptions by remember { mutableStateOf<List<AudioOption>>(emptyList()) }
+    var audioOverride by remember { mutableStateOf<AudioOption?>(null) }
+    var coachVisible by remember { mutableStateOf(false) }
+    var ambient by remember { mutableStateOf(MovioColors.Bg) }
+    var note by remember { mutableStateOf<String?>(null) }
+
+    val engine = remember { EngineState() }
+    val player = remember {
+        ExoPlayer.Builder(context).build()
+    }
+
+    val episodes = request?.episodes ?: emptyList()
+    val hasNext = episodeIndex >= 0 && episodeIndex + 1 < episodes.size
+    val hasPrev = episodeIndex > 0
+    val positionKey = PlayerSession.positions.key(title, if (episodeIndex >= 0) episodeIndex else null, currentData)
+    val resumeMs = if (fixture != null) 0L else PlayerSession.positions.get(positionKey)
+
+    fun savePosition() {
+        if (fixture == null && phase == PlayPhase.Playing) {
+            PlayerSession.positions.save(positionKey, player.currentPosition)
+        }
+    }
+
+    fun mediaItemFor(link: StreamLink, subtitle: SubtitleTrack?): MediaItem {
+        val builder = MediaItem.Builder().setUri(link.url)
+        when (link.type) {
+            StreamLink.TYPE_M3U8 -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            StreamLink.TYPE_DASH -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
+        }
+        if (subtitle != null) {
+            builder.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+                        .setMimeType(subtitleMimeOf(subtitle.url))
+                        .setLanguage(subtitleLangCode(subtitle.lang))
+                        .setLabel(subtitle.lang)
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build(),
+                ),
+            )
+        }
+        return builder.build()
+    }
+
+    fun dataSourceFactoryFor(link: StreamLink): DataSource.Factory {
+        val headers = mutableMapOf<String, String>()
+        headers.putAll(link.headers)
+        if (link.referer.isNotEmpty() && headers.keys.none { it.equals("Referer", ignoreCase = true) }) {
+            headers["Referer"] = link.referer
+        }
+        val ua = headers.remove("User-Agent") ?: DEFAULT_UA
+        return DefaultHttpDataSource.Factory()
+            .setUserAgent(ua)
+            .setDefaultRequestProperties(headers)
+            .setAllowCrossProtocolRedirects(true)
+    }
+
+    fun playCandidate(index: Int, resume: Long) {
+        val link = engine.candidates.getOrNull(index) ?: return
+        engine.candidateIndex = index
+        engine.firstFrameAtMs = 0L
+        engine.rebufferedAfterFirstFrame = false
+        engine.stabilityLogged = false
+        val subtitle = if (subtitleTouched) selectedSubtitle else defaultSubtitle(resolved)
+        if (!subtitleTouched) selectedSubtitle = subtitle
+        val factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactoryFor(link))
+        player.setMediaSource(factory.createMediaSource(mediaItemFor(link, subtitle)))
+        player.setPlaybackSpeed(speed)
+        if (resume > 0) player.seekTo(resume)
+        player.prepare()
+        player.playWhenReady = true
+        phase = PlayPhase.Playing
+        Log.i(TAG_PLAYER, "putar kandidat $index/${engine.candidates.size} sumber=$providerName kualitas=${link.qualityLabel} tipe=${link.type}")
+    }
+
+    fun startResolved(res: ResolvedStreams, resume: Long) {
+        resolved = res
+        engine.candidates = LinkOrdering.playableInOrder(res.links)
+        if (engine.candidates.isEmpty()) {
+            phase = PlayPhase.Failed("Sumber ini tidak mengembalikan tautan yang bisa diputar.")
+            return
+        }
+        playCandidate(0, resume)
+    }
+
+    fun resolveAndPlay(pid: String, data: String, resume: Long) {
+        phase = PlayPhase.Resolving
+        scope.launch {
+            try {
+                val repo = CatalogRuntime.repository(context)
+                val info = repo.providersInfo().firstOrNull { it.id == pid }
+                val gate = PlaybackEligibility.evaluate(info?.license)
+                if (!gate.playbackEligible) {
+                    phase = PlayPhase.Blocked(PlaybackEligibility.blockedMessage(gate))
+                    return@launch
+                }
+                val res = repo.resolvePlayback(pid, data)
+                startResolved(res, resume)
+            } catch (e: Exception) {
+                phase = PlayPhase.Failed(e.message ?: "Resolusi tautan gagal.")
+            }
+        }
+    }
+
+    fun switchToSibling(sibling: SourceTitle, resume: Long) {
+        engine.triedSources += sibling.providerId
+        providerId = sibling.providerId
+        providerName = sibling.providerName
+        engine.sourceName = sibling.providerName
+        phase = PlayPhase.Resolving
+        scope.launch {
+            try {
+                val repo = CatalogRuntime.repository(context)
+                val detail = repo.loadDetail(sibling.providerId, sibling.url)
+                val data = when {
+                    detail.episodes.isNotEmpty() && episodeIndex in detail.episodes.indices ->
+                        detail.episodes[episodeIndex].data
+                    detail.dataUrl != null -> detail.dataUrl
+                    detail.episodes.isNotEmpty() -> detail.episodes.first().data
+                    else -> null
+                }
+                if (data == null) {
+                    phase = PlayPhase.Failed("Sumber ${sibling.providerName} tidak punya episode yang sepadan.")
+                    return@launch
+                }
+                currentData = data
+                val info = repo.providersInfo().firstOrNull { it.id == sibling.providerId }
+                val gate = PlaybackEligibility.evaluate(info?.license)
+                if (!gate.playbackEligible) {
+                    phase = PlayPhase.Blocked(PlaybackEligibility.blockedMessage(gate))
+                    return@launch
+                }
+                startResolved(repo.resolvePlayback(sibling.providerId, data), resume)
+            } catch (e: Exception) {
+                phase = PlayPhase.Failed(e.message ?: "Ganti sumber gagal.")
+            }
+        }
+    }
+
+    fun fallback(error: PlaybackException) {
+        Log.w(TAG_PLAYER, "galat putar: ${error.errorCodeName} kandidat=${engine.candidateIndex}")
+        savePosition()
+        val nextIndex = engine.candidateIndex + 1
+        if (nextIndex < engine.candidates.size) {
+            note = "Tautan bermasalah — mencoba tautan lain dari sumber yang sama."
+            playCandidate(nextIndex, positionMs)
+            return
+        }
+        val siblings = request?.siblings ?: emptyList()
+        val nextSibling = siblings.firstOrNull {
+            it.providerId != providerId && it.providerId !in engine.triedSources
+        }
+        if (nextSibling != null) {
+            note = "Sumber ini gagal — beralih ke ${nextSibling.providerName}."
+            switchToSibling(nextSibling, positionMs)
+        } else {
+            phase = PlayPhase.Failed("Semua tautan dari sumber yang tersedia gagal diputar.")
+        }
+    }
+
+    fun playEpisodeAt(index: Int) {
+        val ep = episodes.getOrNull(index) ?: return
+        episodeIndex = index
+        currentData = ep.data
+        ended = false
+        countdown = null
+        engine.tapStartedAtMs = SystemClock.elapsedRealtime()
+        resolveAndPlay(providerId, ep.data, 0L)
+    }
+
+    fun beginPlayback() {
+        engine.tapStartedAtMs = SystemClock.elapsedRealtime()
+        engine.triedSources = mutableSetOf(providerId)
+        ended = false
+        countdown = null
+        if (fixture != null) {
+            val link = StreamLink(name = "Fixture", source = "Fixture lokal", url = fixture.url)
+            engine.candidates = listOf(link)
+            engine.sourceName = "Fixture lokal"
+            resolved = ResolvedStreams(listOf(link), emptyList(), providerOk = true)
+            playCandidate(0, 0L)
+            return
+        }
+        engine.sourceName = providerName
+        resolveAndPlay(providerId, currentData, resumeMs)
+    }
+
+    engine.onFirstFrame = {
+        engine.firstFrameAtMs = SystemClock.elapsedRealtime()
+        firstFrameTick = engine.firstFrameAtMs
+        val delta = engine.firstFrameAtMs - engine.tapStartedAtMs
+        Log.i(TAG_START, "frame-pertama sumber=${engine.sourceName} ketukKeFrameMs=$delta")
+    }
+    engine.onError = { fallback(it) }
+    engine.onStateChanged = { state ->
+        isBuffering = state == Player.STATE_BUFFERING
+        if (state == Player.STATE_BUFFERING && engine.firstFrameAtMs > 0 && !engine.stabilityLogged) {
+            engine.rebufferedAfterFirstFrame = true
+        }
+        if (state == Player.STATE_ENDED) engine.onEnded()
+    }
+    engine.onEnded = {
+        if (hasNext) {
+            countdown = 10
+        } else {
+            ended = true
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() = engine.onFirstFrame()
+            override fun onPlayerError(error: PlaybackException) = engine.onError(error)
+            override fun onPlaybackStateChanged(playbackState: Int) = engine.onStateChanged(playbackState)
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                PlayerSession.playbackActive = playing || phase == PlayPhase.Playing
+            }
+            override fun onTracksChanged(tracks: Tracks) {
+                audioOptions = extractAudioOptions(tracks)
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            savePosition()
+            player.removeListener(listener)
+            player.release()
+            PlayerSession.playbackActive = false
+        }
+    }
+
+    // Stabilitas awal: 3 detik sesudah frame pertama tanpa buffering ulang.
+    LaunchedEffect(firstFrameTick, phase) {
+        if (phase == PlayPhase.Playing && engine.firstFrameAtMs > 0 && !engine.stabilityLogged) {
+            delay(3_000)
+            if (!engine.stabilityLogged) {
+                engine.stabilityLogged = true
+                val delta = engine.firstFrameAtMs - engine.tapStartedAtMs
+                val stable = !engine.rebufferedAfterFirstFrame
+                val lulus = delta <= 3_000 && stable
+                Log.i(
+                    TAG_START,
+                    "hasil sumber=${engine.sourceName} ketukKeFrameMs=$delta stabil3s=$stable definisiLulus=$lulus",
+                )
+            }
+        }
+    }
+
+    // Pra-ambil episode berikutnya supaya perpindahan episode tidak menunggu resolusi.
+    LaunchedEffect(phase, episodeIndex) {
+        if (phase == PlayPhase.Playing && hasNext && fixture == null) {
+            val next = episodes[episodeIndex + 1]
+            try {
+                CatalogRuntime.repository(context).resolvePlayback(providerId, next.data)
+            } catch (e: Exception) {
+                Log.i(TAG_PLAYER, "pra-ambil episode berikutnya gagal: ${e.message}")
+            }
+        }
+    }
+
+    // Penjaga buffer: >10 detik tanpa progres -> tawarkan ganti kualitas/sumber.
+    LaunchedEffect(isBuffering, phase) {
+        if (isBuffering && phase == PlayPhase.Playing) {
+            delay(10_000)
+            if (isBuffering) slowSource = true
+        } else {
+            slowSource = false
+        }
+    }
+
+    // Jajak posisi + simpan posisi sesi berkala.
+    LaunchedEffect(phase) {
+        if (phase == PlayPhase.Playing) {
+            var ticks = 0
+            while (true) {
+                positionMs = player.currentPosition.coerceAtLeast(0)
+                durationMs = player.duration.coerceAtLeast(0)
+                if (ticks % 10 == 0) savePosition()
+                ticks++
+                delay(500)
+            }
+        }
+    }
+
+    // Kontrol sembunyi sendiri saat putar berjalan tenang.
+    LaunchedEffect(controlsVisible, isPlaying, sheet, locked) {
+        if (controlsVisible && isPlaying && sheet == null && !locked) {
+            delay(4_000)
+            controlsVisible = false
+        }
+    }
+
+    // Hitung mundur episode berikutnya.
+    LaunchedEffect(countdown) {
+        var left = countdown ?: return@LaunchedEffect
+        while (left > 0) {
+            delay(1_000)
+            left--
+            countdown = left
+            if (countdown == null) return@LaunchedEffect
+        }
+        if (countdown == 0) {
+            countdown = null
+            playEpisodeAt(episodeIndex + 1)
+        }
+    }
+
+    // Ambient letterbox dari poster (dok. 23: rona ambient 8% di ruang letterbox).
+    LaunchedEffect(request?.posterUrl) {
+        val url = request?.posterUrl ?: return@LaunchedEffect
+        val bmp: Bitmap? = PosterLoader.load(url)
+        if (bmp != null) ambient = ambientFromBitmap(bmp)
+    }
+
+    val fullscreen = phase == PlayPhase.Resolving || phase == PlayPhase.Playing
+    DisposableEffect(fullscreen) {
+        val window = activity?.window
+        val originalOrientation = activity?.requestedOrientation
+        val originalBrightness = window?.attributes?.screenBrightness ?: -1f
+        if (fullscreen && activity != null && window != null) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (fullscreen && activity != null && window != null) {
+                activity.requestedOrientation = originalOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+                window.attributes = window.attributes.apply { screenBrightness = originalBrightness }
+            }
+        }
+    }
+
+    val actions = remember {
+        object : PlayerActions {
+            override fun back() = onBack()
+            override fun togglePlay() {
+                if (player.isPlaying) player.pause() else player.play()
+            }
+            override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
+            override fun seekBy(deltaMs: Long) {
+                player.seekTo((player.currentPosition + deltaMs).coerceAtLeast(0))
+            }
+            override fun prevEpisode() {
+                if (episodeIndex > 0) {
+                    savePosition()
+                    playEpisodeAt(episodeIndex - 1)
+                }
+            }
+            override fun nextEpisode() {
+                if (hasNext) {
+                    savePosition()
+                    playEpisodeAt(episodeIndex + 1)
+                }
+            }
+            override fun openSheet(s: PlayerSheet) {
+                sheet = s
+            }
+            override fun lock() {
+                locked = true
+                controlsVisible = false
+            }
+            override fun unlock() {
+                locked = false
+                controlsVisible = true
+            }
+            override fun dismissCoach() {
+                coachVisible = false
+                AppSettings.setPlayerCoachSeen(context)
+            }
+            override fun toggleControls() {
+                controlsVisible = !controlsVisible
+            }
+            override fun slowSourceQuality() {
+                slowSource = false
+                sheet = PlayerSheet.Quality
+            }
+            override fun slowSourceSource() {
+                slowSource = false
+                sheet = PlayerSheet.Source
+            }
+        }
+    }
+
+    when (phase) {
+        PlayPhase.Preview, PlayPhase.Resolving -> {
+            PlayerPreview(
+                title = title,
+                episodeLabel = request?.episodeLabel,
+                sourceName = providerName,
+                posterUrl = request?.posterUrl,
+                resumeMs = resumeMs,
+                resolving = phase == PlayPhase.Resolving,
+                onPlay = {
+                    if (!AppSettings.playerCoachSeen(context)) coachVisible = true
+                    beginPlayback()
+                },
+                onBack = onBack,
+            )
+        }
+        is PlayPhase.Blocked -> {
+            InfoState(
+                headline = "Belum bisa diputar",
+                body = (phase as PlayPhase.Blocked).message,
+                onBack = onBack,
+            )
+        }
+        is PlayPhase.Failed -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(MovioSpacing.ScreenPadding),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = "Putar gagal", style = MovioType.Headline, color = MovioColors.TextPrimary)
+                Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                Text(text = (phase as PlayPhase.Failed).reason, style = MovioType.Body, color = MovioColors.TextSecondary)
+                Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+                Button(
+                    onClick = { beginPlayback() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+                ) { Text(text = "Coba lagi", style = MovioType.Label) }
+                if ((request?.siblings?.size ?: 0) > 1) {
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    Button(
+                        onClick = { sheet = PlayerSheet.Source },
+                        colors = ButtonDefaults.buttonColors(containerColor = MovioColors.SurfaceRaised, contentColor = MovioColors.TextPrimary),
+                    ) { Text(text = "Ganti sumber", style = MovioType.Label) }
+                }
+                Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                TextButton(onClick = onBack) {
+                    Text(text = "Kembali ke Detail", style = MovioType.Label, color = MovioColors.TextSecondary)
+                }
+            }
+        }
+        PlayPhase.Playing -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+                PlayerSurface(
+                    player = player,
+                    state = PlayerUiState(
+                        title = title,
+                        episodeLabel = request?.episodeLabel ?: episodeIndex.takeIf { it >= 0 }?.let { "Episode ${it + 1}" },
+                        sourceName = providerName,
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
+                        slowSource = slowSource,
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        controlsVisible = controlsVisible,
+                        locked = locked,
+                        hud = null,
+                        coachVisible = coachVisible,
+                        ambient = ambient,
+                    ),
+                    actions = actions,
+                    hasPrev = hasPrev,
+                    hasNext = hasNext,
+                    gesturesEnabled = sheet == null,
+                )
+                note?.let { text ->
+                    LaunchedEffect(text) {
+                        delay(3_500)
+                        note = null
+                    }
+                    Text(
+                        text = text,
+                        style = MovioType.Caption,
+                        color = MovioColors.TextPrimary,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = MovioSpacing.Lg)
+                            .clip(RoundedCornerShape(MovioRadius.Button))
+                            .background(MovioColors.SurfaceRaised.copy(alpha = 0.92f))
+                            .padding(horizontal = MovioSpacing.Md, vertical = MovioSpacing.Sm),
+                    )
+                }
+                countdown?.let { left ->
+                    CountdownOverlay(
+                        secondsLeft = left,
+                        onPlayNow = {
+                            countdown = null
+                            playEpisodeAt(episodeIndex + 1)
+                        },
+                        onCancel = { countdown = null },
+                    )
+                }
+                if (ended) {
+                    EndedOverlay(onBack = onBack)
+                }
+            }
+        }
+    }
+
+    if (sheet != null && phase != PlayPhase.Preview) {
+        PlayerSheets(
+            sheet = sheet!!,
+            candidates = engine.candidates,
+            candidateIndex = engine.candidateIndex,
+            subtitles = resolved?.subtitles ?: emptyList(),
+            selectedSubtitle = selectedSubtitle,
+            audioOptions = audioOptions,
+            audioOverride = audioOverride,
+            speed = speed,
+            siblings = request?.siblings ?: emptyList(),
+            currentProviderId = providerId,
+            onDismiss = { sheet = null },
+            onPickQuality = { index ->
+                sheet = null
+                playCandidate(index, player.currentPosition)
+            },
+            onPickSubtitle = { track ->
+                subtitleTouched = true
+                selectedSubtitle = track
+                sheet = null
+                playCandidate(engine.candidateIndex, player.currentPosition)
+            },
+            onPickAudio = { option ->
+                audioOverride = option
+                val params = player.trackSelectionParameters.buildUpon()
+                if (option == null) {
+                    params.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                } else {
+                    params.setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, listOf(option.trackIndex)))
+                }
+                player.trackSelectionParameters = params.build()
+                sheet = null
+            },
+            onPickSpeed = { value ->
+                speed = value
+                player.setPlaybackSpeed(value)
+                sheet = null
+            },
+            onPickSource = { sibling ->
+                sheet = null
+                savePosition()
+                switchToSibling(sibling, player.currentPosition)
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlayerPreview(
+    title: String,
+    episodeLabel: String?,
+    sourceName: String,
+    posterUrl: String?,
+    resumeMs: Long,
+    resolving: Boolean,
+    onPlay: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack) {
+            Text(text = "‹ Kembali", style = MovioType.Label, color = MovioColors.TextPrimary)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(MovioSpacing.ScreenPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PosterImage(
+                title = title,
+                posterUrl = posterUrl,
+                year = null,
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(260.dp),
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+            Text(text = title, style = MovioType.Title, color = MovioColors.TextPrimary)
+            if (episodeLabel != null) {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                Text(text = episodeLabel, style = MovioType.Body, color = MovioColors.TextSecondary)
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+            Text(text = "Sumber: $sourceName", style = MovioType.Caption, color = MovioColors.TextSecondary)
+            if (resumeMs > 0) {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                Text(
+                    text = "Dilanjutkan dari ${formatTime(resumeMs)}",
+                    style = MovioType.Caption,
+                    color = MovioColors.Accent,
+                )
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+            Button(
+                onClick = onPlay,
+                enabled = !resolving,
+                colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+            ) {
+                Text(text = if (resolving) "Menyiapkan…" else "Putar", style = MovioType.Label)
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            Text(
+                text = "Pemutaran tampil layar penuh mendatar.",
+                style = MovioType.Caption,
+                color = MovioColors.TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoState(headline: String, body: String, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(MovioSpacing.ScreenPadding),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = headline, style = MovioType.Headline, color = MovioColors.TextPrimary)
+        Spacer(modifier = Modifier.height(MovioSpacing.Md))
+        Text(text = body, style = MovioType.Body, color = MovioColors.TextSecondary)
+        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+        Button(
+            onClick = onBack,
+            colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+        ) { Text(text = "Kembali", style = MovioType.Label) }
+    }
+}
+
+@Composable
+private fun CountdownOverlay(secondsLeft: Int, onPlayNow: () -> Unit, onCancel: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(MovioSpacing.ScreenPadding),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "Episode berikutnya dalam $secondsLeft detik",
+            style = MovioType.Headline,
+            color = MovioColors.TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        Row {
+            Button(
+                onClick = onPlayNow,
+                colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+            ) { Text(text = "Putar sekarang", style = MovioType.Label) }
+            Spacer(modifier = Modifier.width(MovioSpacing.Md))
+            Button(
+                onClick = onCancel,
+                colors = ButtonDefaults.buttonColors(containerColor = MovioColors.SurfaceRaised, contentColor = MovioColors.TextPrimary),
+            ) { Text(text = "Batal", style = MovioType.Label) }
+        }
+    }
+}
+
+@Composable
+private fun EndedOverlay(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(MovioSpacing.ScreenPadding),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = "Selesai", style = MovioType.Headline, color = MovioColors.TextPrimary)
+        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        Button(
+            onClick = onBack,
+            colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+        ) { Text(text = "Kembali ke Detail", style = MovioType.Label) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSheets(
+    sheet: PlayerSheet,
+    candidates: List<StreamLink>,
+    candidateIndex: Int,
+    subtitles: List<SubtitleTrack>,
+    selectedSubtitle: SubtitleTrack?,
+    audioOptions: List<AudioOption>,
+    audioOverride: AudioOption?,
+    speed: Float,
+    siblings: List<SourceTitle>,
+    currentProviderId: String,
+    onDismiss: () -> Unit,
+    onPickQuality: (Int) -> Unit,
+    onPickSubtitle: (SubtitleTrack?) -> Unit,
+    onPickAudio: (AudioOption?) -> Unit,
+    onPickSpeed: (Float) -> Unit,
+    onPickSource: (SourceTitle) -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MovioColors.Surface) {
+        Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
+            when (sheet) {
+                PlayerSheet.Quality -> {
+                    Text(text = "Kualitas", style = MovioType.Title, color = MovioColors.TextPrimary)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    candidates.forEachIndexed { index, link ->
+                        SheetRow(
+                            label = "${link.qualityLabel} · ${link.name}",
+                            active = index == candidateIndex,
+                            onClick = { onPickQuality(index) },
+                        )
+                    }
+                }
+                PlayerSheet.AudioSubtitle -> {
+                    Text(text = "Audio", style = MovioType.Title, color = MovioColors.TextPrimary)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    SheetRow(label = "Otomatis", active = audioOverride == null, onClick = { onPickAudio(null) })
+                    for (option in audioOptions) {
+                        SheetRow(
+                            label = option.label,
+                            active = audioOverride == option,
+                            onClick = { onPickAudio(option) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                    Text(text = "Subtitle", style = MovioType.Title, color = MovioColors.TextPrimary)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    SheetRow(label = "Mati", active = selectedSubtitle == null, onClick = { onPickSubtitle(null) })
+                    for (track in subtitles) {
+                        SheetRow(
+                            label = track.lang,
+                            active = selectedSubtitle?.url == track.url,
+                            onClick = { onPickSubtitle(track) },
+                        )
+                    }
+                    if (subtitles.isEmpty()) {
+                        Text(
+                            text = "Sumber ini tidak menyediakan subtitle terpisah.",
+                            style = MovioType.Caption,
+                            color = MovioColors.TextSecondary,
+                        )
+                    }
+                }
+                PlayerSheet.Speed -> {
+                    Text(text = "Kecepatan putar", style = MovioType.Title, color = MovioColors.TextPrimary)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    for (value in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)) {
+                        SheetRow(
+                            label = if (value == 1f) "Normal (1x)" else "${value}x",
+                            active = speed == value,
+                            onClick = { onPickSpeed(value) },
+                        )
+                    }
+                }
+                PlayerSheet.Source -> {
+                    Text(text = "Ganti sumber", style = MovioType.Title, color = MovioColors.TextPrimary)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    for (sib in siblings) {
+                        SheetRow(
+                            label = sib.providerName,
+                            active = sib.providerId == currentProviderId,
+                            onClick = { if (sib.providerId != currentProviderId) onPickSource(sib) },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(label: String, active: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(MovioRadius.Button))
+            .background(if (active) MovioColors.SurfaceRaised else MovioColors.Surface)
+            .clickable { onClick() }
+            .padding(MovioSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MovioType.Body,
+            color = if (active) MovioColors.Accent else MovioColors.TextPrimary,
+        )
+    }
+    Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+}
+
+private fun defaultSubtitle(resolved: ResolvedStreams?): SubtitleTrack? {
+    val subs = resolved?.subtitles ?: return null
+    return subs.firstOrNull { lang ->
+        id.movio.domain.SubtitleStateResolver.isIndonesian(lang.lang)
+    } ?: subs.firstOrNull()
+}
+
+private fun subtitleMimeOf(url: String): String {
+    val clean = url.substringBefore('?').lowercase()
+    return when {
+        clean.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+        clean.endsWith(".ass") || clean.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+        else -> MimeTypes.APPLICATION_SUBRIP
+    }
+}
+
+private fun subtitleLangCode(lang: String): String = when {
+    id.movio.domain.SubtitleStateResolver.isIndonesian(lang) -> "id"
+    lang.trim().lowercase() in setOf("english", "england") -> "en"
+    lang.trim().length == 2 -> lang.trim().lowercase()
+    lang.trim().length == 3 -> lang.trim().lowercase().take(2)
+    else -> "und"
+}
+
+private fun extractAudioOptions(tracks: Tracks): List<AudioOption> {
+    val out = mutableListOf<AudioOption>()
+    for (group in tracks.groups) {
+        if (group.type != C.TRACK_TYPE_AUDIO) continue
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val format = group.getTrackFormat(i)
+            val label = buildString {
+                append(format.language?.uppercase() ?: "Audio")
+                format.bitrate.takeIf { it > 0 }?.let { append(" · ${it / 1000} kbps") }
+                if (format.channelCount > 0) append(" · ${format.channelCount} ch")
+            }
+            out += AudioOption(label, group, i)
+        }
+    }
+    return out
+}
+
+/** Warna ambient dari poster: rona dijepit sesuai pengaman dok. 23, dicampur 8% ke latar. */
+private fun ambientFromBitmap(bitmap: Bitmap): Color {
+    var r = 0L
+    var g = 0L
+    var b = 0L
+    var n = 0L
+    val stepX = (bitmap.width / 16).coerceAtLeast(1)
+    val stepY = (bitmap.height / 16).coerceAtLeast(1)
+    var x = 0
+    while (x < bitmap.width) {
+        var y = 0
+        while (y < bitmap.height) {
+            val px = bitmap.getPixel(x, y)
+            r += android.graphics.Color.red(px)
+            g += android.graphics.Color.green(px)
+            b += android.graphics.Color.blue(px)
+            n++
+            y += stepY
+        }
+        x += stepX
+    }
+    if (n == 0L) return MovioColors.Bg
+    val avg = Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    // Jepit: warna ekstrem (nyaris monokrom/terlalu terang) dianggap netral.
+    val lum = avg.luminance()
+    if (lum < 0.02f || lum > 0.85f) return MovioColors.Bg
+    return lerp(MovioColors.Bg, avg, 0.08f)
+}

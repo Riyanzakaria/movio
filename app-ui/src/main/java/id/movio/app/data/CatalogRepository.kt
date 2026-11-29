@@ -6,9 +6,12 @@ import id.movio.companionclient.CompanionNotConnectedException
 import id.movio.domain.EpisodeData
 import id.movio.domain.GroupedTitle
 import id.movio.domain.HomeRailData
+import id.movio.domain.ResolvedStreams
 import id.movio.domain.SourceTitle
+import id.movio.domain.StreamLink
 import id.movio.domain.SubtitleState
 import id.movio.domain.SubtitleStateResolver
+import id.movio.domain.SubtitleTrack
 import id.movio.domain.TitleDetailData
 import id.movio.domain.TitleGrouper
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,7 @@ class CatalogRepository(private val client: HttpCompanionClient) {
     @Volatile private var lastHomeItems: List<SourceTitle> = emptyList()
     @Volatile private var lastSearchGroups: List<GroupedTitle> = emptyList()
     private val subtitleCache = mutableMapOf<String, SubtitleProbe>()
+    private val resolveCache = mutableMapOf<String, ResolvedStreams>()
 
     suspend fun loadHome(): HomeOutcome = withContext(Dispatchers.IO) {
         val providers = client.providersInfo()
@@ -127,28 +131,77 @@ class CatalogRepository(private val client: HttpCompanionClient) {
 
     /**
      * Keadaan subtitle dibuktikan dari resolusi tautan (loadLinks) satu
-     * episode/film — data yang sama yang nanti dipakai pemutar, bukan tebakan.
+     * episode/film — data yang sama yang dipakai pemutar, bukan tebakan.
      */
     suspend fun probeSubtitles(providerId: String, data: String): SubtitleProbe {
         val key = "$providerId|$data"
         subtitleCache[key]?.let { return it }
-        val probe = withContext(Dispatchers.IO) {
-            try {
-                val body = client.callJson(providerId, "loadLinks", mapOf("data" to data))
-                val langs = mutableListOf<String>()
-                body.optJSONArray("subtitles")?.let { arr ->
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.optString("lang")?.takeIf { it.isNotEmpty() }?.let { langs += it }
-                    }
-                }
-                val linkCount = body.optJSONArray("links")?.length() ?: 0
-                SubtitleProbe(SubtitleStateResolver.fromLanguages(langs), linkCount, failed = false)
-            } catch (e: Exception) {
-                SubtitleProbe(SubtitleState.Unknown, linkCount = 0, failed = true)
-            }
+        val probe = try {
+            val resolved = resolvePlayback(providerId, data)
+            SubtitleProbe(
+                SubtitleStateResolver.fromLanguages(resolved.subtitles.map { it.lang }),
+                resolved.links.size,
+                failed = false,
+            )
+        } catch (e: Exception) {
+            SubtitleProbe(SubtitleState.Unknown, linkCount = 0, failed = true)
         }
         subtitleCache[key] = probe
         return probe
+    }
+
+    /**
+     * Resolusi putar satu episode/film: tautan + subtitle dari loadLinks,
+     * lengkap dengan referer/header/tipe yang wajib diteruskan ke pemutar.
+     * Hasil tersimpan per sesi — probe subtitle, pemutar, dan pra-ambil
+     * episode berikutnya berbagi satu dispatch yang sama.
+     */
+    suspend fun resolvePlayback(providerId: String, data: String): ResolvedStreams {
+        val key = "$providerId|$data"
+        synchronized(resolveCache) { resolveCache[key] }?.let { return it }
+        val resolved = withContext(Dispatchers.IO) {
+            val body = client.callJson(providerId, "loadLinks", mapOf("data" to data))
+            val links = mutableListOf<StreamLink>()
+            body.optJSONArray("links")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    links += StreamLink(
+                        name = o.optString("name"),
+                        source = o.optString("source"),
+                        url = o.optString("url"),
+                        referer = o.optString("referer"),
+                        headers = jsonHeaders(o.optJSONObject("headers")),
+                        quality = o.optInt("quality"),
+                        type = o.optString("type").ifEmpty { StreamLink.TYPE_VIDEO },
+                    )
+                }
+            }
+            val subtitles = mutableListOf<SubtitleTrack>()
+            body.optJSONArray("subtitles")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    subtitles += SubtitleTrack(
+                        lang = o.optString("lang"),
+                        url = o.optString("url"),
+                        headers = jsonHeaders(o.optJSONObject("headers")),
+                    )
+                }
+            }
+            ResolvedStreams(links, subtitles, providerOk = body.optBoolean("ok"))
+        }
+        synchronized(resolveCache) { resolveCache[key] = resolved }
+        return resolved
+    }
+
+    private fun jsonHeaders(obj: JSONObject?): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val out = mutableMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = obj.optString(k)
+        }
+        return out
     }
 
     /** Semua sumber yang dikenal untuk satu judul, dari hasil Beranda/Cari terakhir. */
