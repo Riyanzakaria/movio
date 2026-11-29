@@ -26,6 +26,20 @@ android {
         }
     }
 
+    flavorDimensions += "channel"
+    productFlavors {
+        create("standard") {
+            dimension = "channel"
+            isDefault = true
+        }
+        // Varian bangku uji: membawa aset provider bukti di src/bench/assets
+        // dan mengimpornya saat registri kosong, supaya pemasangan bersih
+        // bisa langsung dicoba di perangkat tanpa langkah impor dari luar.
+        create("bench") {
+            dimension = "channel"
+        }
+    }
+
     buildFeatures {
         compose = true
     }

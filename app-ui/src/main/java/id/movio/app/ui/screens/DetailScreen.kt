@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.CompanionCallException
+import id.movio.app.data.UserFacingError
 import id.movio.app.data.SubtitleProbe
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.components.kindLabel
@@ -65,7 +67,7 @@ private sealed interface ProbeUi {
 /**
  * Detail judul: metadata, baris senyap sumber, Sheet Ganti Sumber untuk
  * judul multi-sumber, daftar episode, dan keadaan subtitle yang dibuktikan
- * dari sumbernya sebelum memutar (pemutarnya sendiri paket berikutnya).
+ * dari sumbernya sebelum memutar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,8 +102,8 @@ fun DetailScreen(
             DetailUi.Loaded(detail, providerName, siblings)
         } catch (e: Exception) {
             DetailUi.Failed(
-                reason = e.message ?: "Detail belum bisa dimuat.",
-                empty = e.message?.contains("tidak mengembalikan detail") == true,
+                reason = UserFacingError.message(e, "Detail belum bisa dimuat."),
+                empty = (e as? CompanionCallException)?.code == "EMPTY_DETAIL",
             )
         }
     }
@@ -227,6 +229,14 @@ fun DetailScreen(
                     }
 
                     val playData = selectedData
+                    if (playData == null) {
+                        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+                        Text(
+                            text = "Sumber ini tidak menyediakan tautan putar untuk judul ini.",
+                            style = MovioType.Body,
+                            color = MovioColors.TextSecondary,
+                        )
+                    }
                     if (playData != null) {
                         Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
                         Button(

@@ -96,7 +96,13 @@ fun MovioApp() {
         bottomBar = {
             if (currentRoute == ROUTE_PLAYER) return@Scaffold
             Column {
-                MiniPlayerShell()
+                PlayerSession.sessionTitle?.let { sessionTitle ->
+                    MiniPlayerShell(
+                        title = sessionTitle,
+                        onOpen = { navController.navigate(ROUTE_PLAYER) },
+                        onClose = { PlayerSession.closeSession() },
+                    )
+                }
                 NavigationBar(containerColor = MovioColors.Surface) {
                     for (dest in Destination.entries) {
                         val selected = currentRoute == dest.route

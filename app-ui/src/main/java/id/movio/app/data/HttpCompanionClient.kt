@@ -141,7 +141,7 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
         } catch (e: CompanionCallException) {
             throw e
         } catch (e: IOException) {
-            throw CompanionNotConnectedException("Runtime belum terhubung: ${e.message}")
+            throw CompanionNotConnectedException("Runtime belum terhubung.")
         } finally {
             conn.disconnect()
         }

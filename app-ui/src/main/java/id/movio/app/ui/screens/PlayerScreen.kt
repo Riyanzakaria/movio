@@ -62,6 +62,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.UserFacingError
 import id.movio.app.data.PosterLoader
 import id.movio.app.player.LinkRacer
 import id.movio.app.player.PlayerRequest
@@ -280,7 +281,7 @@ fun PlayerScreen(onBack: () -> Unit) {
                 val res = repo.resolvePlayback(pid, data)
                 startResolved(res, resume)
             } catch (e: Exception) {
-                phase = PlayPhase.Failed(e.message ?: "Resolusi tautan gagal.")
+                phase = PlayPhase.Failed(UserFacingError.message(e, "Resolusi tautan gagal."))
             }
         }
     }
@@ -315,7 +316,7 @@ fun PlayerScreen(onBack: () -> Unit) {
                 }
                 startResolved(repo.resolvePlayback(sibling.providerId, data), resume)
             } catch (e: Exception) {
-                phase = PlayPhase.Failed(e.message ?: "Ganti sumber gagal.")
+                phase = PlayPhase.Failed(UserFacingError.message(e, "Ganti sumber gagal."))
             }
         }
     }
@@ -463,6 +464,15 @@ fun PlayerScreen(onBack: () -> Unit) {
                 delay(500)
             }
         }
+    }
+
+    // Sesi untuk mini-player: lahir saat putar benar-benar berjalan,
+    // berakhir saat putar selesai total.
+    LaunchedEffect(phase) {
+        if (phase == PlayPhase.Playing) PlayerSession.beginSession(title)
+    }
+    LaunchedEffect(ended) {
+        if (ended) PlayerSession.endSession()
     }
 
     // Kontrol sembunyi sendiri saat putar berjalan tenang.

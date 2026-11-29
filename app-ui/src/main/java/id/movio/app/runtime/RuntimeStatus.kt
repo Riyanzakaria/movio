@@ -56,7 +56,13 @@ object RuntimeStatus {
             }
             RuntimeState.Connected(names, entries)
         } catch (e: Exception) {
-            RuntimeState.Unreachable("${e.javaClass.simpleName}: ${e.message}")
+            // Rincian teknis (kelas pengecualian, alamat lokal) hanya untuk log;
+            // yang tampil ke pengguna kalimat manusia dengan jalan keluar.
+            android.util.Log.w("MovioError", "status runtime gagal: ${e.javaClass.simpleName}: ${e.message}")
+            RuntimeState.Unreachable(
+                "Sambungan ke runtime di dalam aplikasi belum berhasil. " +
+                    "Tunggu sebentar, lalu coba lagi.",
+            )
         }
     }
 

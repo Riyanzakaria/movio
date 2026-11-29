@@ -105,21 +105,26 @@ val PlayIcon: ImageVector = ImageVector.Builder(
     fill = SolidColor(MovioColors.TextPrimary),
 ).build()
 
-/** Berikutnya — segitiga + batang. */
-val NextIcon: ImageVector = ImageVector.Builder(
-    name = "Berikutnya", defaultWidth = 24.dp, defaultHeight = 24.dp,
+/** Tutup — tanda silang. */
+val CloseIcon: ImageVector = ImageVector.Builder(
+    name = "Tutup", defaultWidth = 24.dp, defaultHeight = 24.dp,
     viewportWidth = 24f, viewportHeight = 24f,
 ).addPath(
     pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(6f, 6f)
-        lineTo(15f, 12f)
-        lineTo(6f, 18f)
-        close()
-        moveTo(16.8f, 6f)
-        lineTo(19f, 6f)
-        lineTo(19f, 18f)
-        lineTo(16.8f, 18f)
+        moveTo(6.4f, 5f)
+        lineTo(12f, 10.6f)
+        lineTo(17.6f, 5f)
+        lineTo(19f, 6.4f)
+        lineTo(13.4f, 12f)
+        lineTo(19f, 17.6f)
+        lineTo(17.6f, 19f)
+        lineTo(12f, 13.4f)
+        lineTo(6.4f, 19f)
+        lineTo(5f, 17.6f)
+        lineTo(10.6f, 12f)
+        lineTo(5f, 6.4f)
         close()
     },
     fill = SolidColor(MovioColors.TextPrimary),
 ).build()
+

@@ -260,11 +260,8 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         return out
     }
 
-    private fun reasonOf(e: Exception): String = when (e) {
-        is CompanionNotConnectedException -> "Runtime belum terhubung."
-        is CompanionCallException -> e.message ?: e.code
-        else -> e.message ?: e.javaClass.simpleName
-    }
+    private fun reasonOf(e: Exception): String =
+        UserFacingError.message(e, "Sumber tidak menjawab. Coba lagi nanti.")
 }
 
 /** Pemegang repositori tunggal aplikasi, dibangun dari token runtime tersimpan. */

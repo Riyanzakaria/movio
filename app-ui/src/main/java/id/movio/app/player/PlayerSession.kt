@@ -1,5 +1,8 @@
 package id.movio.app.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import id.movio.domain.EpisodeData
 import id.movio.domain.SessionPositionStore
 import id.movio.domain.SourceTitle
@@ -36,4 +39,27 @@ object PlayerSession {
 
     /** True selama layar Player memutar — dipakai keputusan masuk PiP. */
     @Volatile var playbackActive: Boolean = false
+
+    // Judul sesi yang sedang berjalan atau terjeda; null berarti tidak ada
+    // sesi, dan bar mini-player tidak ditampilkan sama sekali.
+    var sessionTitle: String? by mutableStateOf(null)
+        private set
+
+    fun beginSession(title: String) {
+        sessionTitle = title
+    }
+
+    fun closeSession() {
+        sessionTitle = null
+        request = null
+        fixture = null
+        playbackActive = false
+    }
+
+    // Putar berakhir total: bar hilang, tetapi permintaan putar dipertahankan
+    // selama layar Player masih tampil supaya overlay selesai tetap utuh.
+    fun endSession() {
+        sessionTitle = null
+        playbackActive = false
+    }
 }

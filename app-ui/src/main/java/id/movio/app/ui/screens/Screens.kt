@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.UserFacingError
 import id.movio.app.data.HomeOutcome
 import id.movio.app.data.SearchOutcome
 import id.movio.app.runtime.RuntimeState
@@ -101,7 +102,7 @@ fun BerandaScreen(
             }
             HomeUi.Ready(outcome, languages)
         } catch (e: Exception) {
-            HomeUi.Failed(e.message ?: "Katalog belum bisa dimuat.")
+            HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
         }
     }
 
@@ -140,8 +141,8 @@ fun BerandaScreen(
                 when {
                     outcome.noProviders -> EmptyState(
                         title = "Belum ada sumber tontonan",
-                        message = "Katalog diisi oleh provider yang kamu pasang. Pasang provider pertamamu untuk mulai menjelajah.",
-                        actionLabel = "Kelola Provider",
+                        message = "Katalog diisi oleh provider yang terpasang, dan saat ini belum ada provider yang terpasang. Keadaan provider bisa diperiksa di sudut Provider.",
+                        actionLabel = "Periksa Provider",
                         onAction = onOpenProvider,
                     )
                     outcome.rails.isEmpty() && outcome.failures.isNotEmpty() -> CatalogError(
@@ -402,7 +403,7 @@ fun CariScreen(
             }
             SearchUi.Ready(outcome)
         } catch (e: Exception) {
-            SearchUi.Failed(e.message ?: "Pencarian belum bisa berjalan.")
+            SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
         }
     }
 
@@ -464,8 +465,8 @@ fun CariScreen(
                 when {
                     outcome.noProviders -> EmptyState(
                         title = "Belum ada sumber tontonan",
-                        message = "Pencarian membutuhkan provider yang terpasang. Pasang provider pertamamu untuk mulai mencari.",
-                        actionLabel = "Kelola Provider",
+                        message = "Pencarian membutuhkan provider yang terpasang, dan saat ini belum ada provider yang terpasang. Keadaan provider bisa diperiksa di sudut Provider.",
+                        actionLabel = "Periksa Provider",
                         onAction = onOpenProvider,
                     )
                     outcome.groups.isEmpty() && outcome.failures.isNotEmpty() -> CatalogError(
@@ -538,8 +539,8 @@ fun KoleksiScreen(onOpenBeranda: () -> Unit) {
 }
 
 /**
- * Provider: sudut pengelolaan — satu-satunya wilayah yang memakai kosakata
- * sistem. Di sinilah repository ditambah, status tiap provider dibaca, dan
+ * Provider: sudut status — satu-satunya wilayah yang memakai kosakata
+ * sistem. Status runtime dan tiap provider terdaftar dibaca di sini, dan
  * label hak kontennya ditampilkan apa adanya. Status runtime di bawah dibaca
  * langsung dari server HTTP lokal runtime di dalam aplikasi ini.
  */
@@ -579,8 +580,8 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                 Spacer(modifier = Modifier.height(MovioSpacing.Sm))
                 if (s.providerNames.isEmpty()) {
                     Text(
-                        text = "Belum ada provider terpasang. Tambahkan repository untuk mulai " +
-                            "mengisi katalogmu — status dan label hak konten tiap provider tampil di sini.",
+                        text = "Belum ada provider terpasang. Provider yang terpasang " +
+                            "beserta status dan label hak kontennya akan tampil di sini.",
                         style = MovioType.Body,
                         color = MovioColors.TextSecondary,
                     )

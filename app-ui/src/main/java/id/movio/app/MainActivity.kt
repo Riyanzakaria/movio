@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startRuntime()
+        startBenchSeedIfPresent()
         readFixtureExtra()
         setContent {
             MovioTheme {
@@ -39,6 +40,17 @@ class MainActivity : ComponentActivity() {
             title = intent?.getStringExtra("playTitle") ?: "Fixture uji",
             url = playUrl,
         )
+    }
+
+    // Varian bangku uji membawa pengisi registri di source set-nya sendiri;
+    // varian bawaan tidak punya kelas itu dan langkah ini berhenti di situ.
+    private fun startBenchSeedIfPresent() {
+        try {
+            val seed = Class.forName("id.movio.app.bench.BenchSeed")
+            seed.getMethod("start", android.content.Context::class.java).invoke(null, this)
+        } catch (e: ClassNotFoundException) {
+            // Bukan varian bangku uji.
+        }
     }
 
     /** Keluar ke layar utama saat putar berjalan -> lanjut sebagai gambar-dalam-gambar. */

@@ -1,5 +1,6 @@
 package id.movio.app.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,50 +21,57 @@ import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 
 /**
- * Cangkang mini-player: struktur baris putar di atas bilah navigasi, dalam
- * keadaan kosong yang jujur ("Belum ada sesi putar") dengan kontrol
- * nonaktif. Saat sesi putar berjalan, baris ini menampilkan judul yang
- * sedang diputar beserta kontrolnya.
+ * Bar mini-player di atas bilah navigasi. Komponen ini hanya dipasang saat
+ * ada sesi putar; tanpa sesi tidak ada bar sama sekali. Mengetuk bar
+ * membuka kembali pemutar, tombol tutup mengakhiri sesi.
  */
 @Composable
-fun MiniPlayerShell(modifier: Modifier = Modifier) {
+fun MiniPlayerShell(
+    title: String,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = MovioColors.SurfaceRaised,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = MovioSpacing.ScreenPadding,
-                vertical = MovioSpacing.Md,
-            ),
+            modifier = Modifier
+                .clickable(onClick = onOpen)
+                .padding(
+                    horizontal = MovioSpacing.ScreenPadding,
+                    vertical = MovioSpacing.Md,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MovioMark(modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.width(MovioSpacing.Md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Belum ada sesi putar",
+                    text = title,
                     style = MovioType.Label,
                     color = MovioColors.TextPrimary,
+                    maxLines = 1,
                 )
                 Text(
-                    text = "Mini-player aktif saat ada putar",
+                    text = "Ketuk untuk membuka pemutar",
                     style = MovioType.Caption,
                     color = MovioColors.TextSecondary,
                 )
             }
-            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(MovioSpacing.Xxl + MovioSpacing.Xxl)) {
+            IconButton(onClick = onOpen, modifier = Modifier.size(MovioSpacing.Xxl + MovioSpacing.Xxl)) {
                 Icon(
                     imageVector = PlayIcon,
-                    contentDescription = "Putar (belum ada sesi)",
-                    tint = MovioColors.Accent.copy(alpha = 0.4f),
+                    contentDescription = "Buka pemutar",
+                    tint = MovioColors.Accent,
                 )
             }
-            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(MovioSpacing.Xxl + MovioSpacing.Xxl)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(MovioSpacing.Xxl + MovioSpacing.Xxl)) {
                 Icon(
-                    imageVector = NextIcon,
-                    contentDescription = "Berikutnya (belum ada sesi)",
-                    tint = MovioColors.TextDisabled,
+                    imageVector = CloseIcon,
+                    contentDescription = "Tutup sesi putar",
+                    tint = MovioColors.TextSecondary,
                 )
             }
         }
