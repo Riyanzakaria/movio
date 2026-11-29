@@ -1,5 +1,6 @@
 package id.movio.app
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -10,13 +11,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import id.movio.app.data.AppSettings
 import id.movio.app.ui.components.FolderIcon
 import id.movio.app.ui.components.GridIcon
 import id.movio.app.ui.components.HomeIcon
@@ -24,10 +32,13 @@ import id.movio.app.ui.components.MiniPlayerShell
 import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.screens.BerandaScreen
 import id.movio.app.ui.screens.CariScreen
+import id.movio.app.ui.screens.DetailScreen
 import id.movio.app.ui.screens.KoleksiScreen
+import id.movio.app.ui.screens.PengaturanScreen
 import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.CatalogFilterState
 
 /** Empat tujuan bilah bawah. */
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -37,11 +48,23 @@ private enum class Destination(val route: String, val label: String, val icon: I
     Provider("provider", "Provider", GridIcon),
 }
 
+private const val ROUTE_PENGATURAN = "pengaturan"
+private const val ROUTE_DETAIL = "detail/{providerId}/{url}/{title}/{poster}"
+
 @Composable
 fun MovioApp() {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: Destination.Beranda.route
+
+    // Keadaan filter Beranda & Cari dipakai bersama dan bertahan antar sesi.
+    var filter by remember { mutableStateOf(AppSettings.filter(context)) }
+    fun updateFilter(next: CatalogFilterState) {
+        filter = next
+        AppSettings.saveFilter(context, next)
+        AppSettings.setShowAdult(context, next.showAdult)
+    }
 
     fun goTo(route: String) {
         navController.navigate(route) {
@@ -49,6 +72,12 @@ fun MovioApp() {
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    fun openTitle(providerId: String, url: String, title: String, posterUrl: String?) {
+        navController.navigate(
+            "detail/${Uri.encode(providerId)}/${Uri.encode(url)}/${Uri.encode(title)}/${Uri.encode(posterUrl ?: "")}",
+        )
     }
 
     Scaffold(
@@ -92,10 +121,51 @@ fun MovioApp() {
             startDestination = Destination.Beranda.route,
             modifier = Modifier.padding(padding),
         ) {
-            composable(Destination.Beranda.route) { BerandaScreen() }
-            composable(Destination.Cari.route) { CariScreen { goTo(Destination.Beranda.route) } }
+            composable(Destination.Beranda.route) {
+                BerandaScreen(
+                    filter = filter,
+                    onFilterChange = ::updateFilter,
+                    onOpenTitle = { openTitle(it.providerId, it.url, it.name, it.posterUrl) },
+                    onOpenSettings = { navController.navigate(ROUTE_PENGATURAN) },
+                    onOpenProvider = { goTo(Destination.Provider.route) },
+                )
+            }
+            composable(Destination.Cari.route) {
+                CariScreen(
+                    filter = filter,
+                    onFilterChange = ::updateFilter,
+                    onOpenTitle = {
+                        openTitle(it.primary.providerId, it.primary.url, it.primary.name, it.primary.posterUrl)
+                    },
+                    onOpenProvider = { goTo(Destination.Provider.route) },
+                )
+            }
             composable(Destination.Koleksi.route) { KoleksiScreen { goTo(Destination.Beranda.route) } }
             composable(Destination.Provider.route) { ProviderScreen { goTo(Destination.Beranda.route) } }
+            composable(ROUTE_PENGATURAN) {
+                PengaturanScreen(
+                    filter = filter,
+                    onFilterChange = ::updateFilter,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(
+                ROUTE_DETAIL,
+                arguments = listOf(
+                    navArgument("providerId") { type = NavType.StringType },
+                    navArgument("url") { type = NavType.StringType },
+                    navArgument("title") { type = NavType.StringType },
+                    navArgument("poster") { type = NavType.StringType },
+                ),
+            ) { entry ->
+                DetailScreen(
+                    providerId = entry.arguments?.getString("providerId") ?: "",
+                    url = entry.arguments?.getString("url") ?: "",
+                    title = entry.arguments?.getString("title") ?: "",
+                    posterUrl = entry.arguments?.getString("poster")?.ifEmpty { null },
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 }

@@ -12,9 +12,12 @@ object RuntimePrefs {
     const val KEY_TOKEN = "token"
 }
 
+/** Satu provider terdaftar + label hak kontennya, ditampilkan apa adanya. */
+data class ProviderEntryUi(val name: String, val rightsLabel: String, val rightsVerified: Boolean)
+
 sealed interface RuntimeState {
     data object Loading : RuntimeState
-    data class Connected(val providerNames: List<String>) : RuntimeState
+    data class Connected(val providerNames: List<String>, val providers: List<ProviderEntryUi> = emptyList()) : RuntimeState
     data class Unreachable(val reason: String) : RuntimeState
 }
 
@@ -36,12 +39,22 @@ object RuntimeStatus {
             val providers = get(CompanionEndpoints.PATH_PROVIDERS, token)
             val arr = providers.optJSONArray("providers")
             val names = mutableListOf<String>()
+            val entries = mutableListOf<ProviderEntryUi>()
             if (arr != null) {
                 for (i in 0 until arr.length()) {
-                    arr.optJSONObject(i)?.optString("name")?.takeIf { it.isNotEmpty() }?.let { names += it }
+                    val o = arr.optJSONObject(i) ?: continue
+                    val name = o.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                    names += name
+                    val license = o.optString("license", "unverified")
+                    val verified = license.isNotEmpty() && license != "unverified"
+                    entries += ProviderEntryUi(
+                        name = name,
+                        rightsLabel = if (verified) "Lisensi: $license" else "Hak konten belum terverifikasi",
+                        rightsVerified = verified,
+                    )
                 }
             }
-            RuntimeState.Connected(names)
+            RuntimeState.Connected(names, entries)
         } catch (e: Exception) {
             RuntimeState.Unreachable("${e.javaClass.simpleName}: ${e.message}")
         }

@@ -1,0 +1,221 @@
+package id.movio.app.data
+
+import android.content.Context
+import id.movio.app.runtime.RuntimePrefs
+import id.movio.companionclient.CompanionNotConnectedException
+import id.movio.domain.EpisodeData
+import id.movio.domain.GroupedTitle
+import id.movio.domain.HomeRailData
+import id.movio.domain.SourceTitle
+import id.movio.domain.SubtitleState
+import id.movio.domain.SubtitleStateResolver
+import id.movio.domain.TitleDetailData
+import id.movio.domain.TitleGrouper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** Kegagalan satu provider — katalog tetap jalan dari provider lain. */
+data class ProviderFailure(val providerName: String, val reason: String)
+
+data class HomeOutcome(
+    val rails: List<HomeRailData>,
+    val failures: List<ProviderFailure>,
+    val noProviders: Boolean,
+)
+
+data class SearchOutcome(
+    val groups: List<GroupedTitle>,
+    val failures: List<ProviderFailure>,
+    val noProviders: Boolean,
+)
+
+/** Hasil periksa subtitle satu episode/film lewat resolusi tautan sumbernya. */
+data class SubtitleProbe(
+    val state: SubtitleState,
+    val linkCount: Int,
+    val failed: Boolean,
+)
+
+/**
+ * Rantai katalog aplikasi: UI -> repositori ini -> klien companion -> runtime
+ * di dalam aplikasi. Hasil Beranda dan Cari terakhir disimpan di memori supaya
+ * Detail bisa menemukan sumber lain dari judul yang sama.
+ */
+class CatalogRepository(private val client: HttpCompanionClient) {
+
+    @Volatile private var lastHomeItems: List<SourceTitle> = emptyList()
+    @Volatile private var lastSearchGroups: List<GroupedTitle> = emptyList()
+    private val subtitleCache = mutableMapOf<String, SubtitleProbe>()
+
+    suspend fun loadHome(): HomeOutcome = withContext(Dispatchers.IO) {
+        val providers = client.providersInfo()
+        if (providers.isEmpty()) return@withContext HomeOutcome(emptyList(), emptyList(), noProviders = true)
+        val failures = mutableListOf<ProviderFailure>()
+        val rails = mutableListOf<HomeRailData>()
+        coroutineScope {
+            providers.map { p ->
+                async {
+                    try {
+                        val body = client.callJson(p.id, "getMainPage", emptyMap())
+                        parseSections(p, body)
+                    } catch (e: Exception) {
+                        synchronized(failures) { failures += ProviderFailure(p.name, reasonOf(e)) }
+                        emptyList()
+                    }
+                }
+            }.awaitAll().forEach { rails += it }
+        }
+        lastHomeItems = rails.flatMap { it.items }
+        HomeOutcome(rails, failures, noProviders = false)
+    }
+
+    suspend fun searchAll(query: String): SearchOutcome = withContext(Dispatchers.IO) {
+        val providers = client.providersInfo()
+        if (providers.isEmpty()) return@withContext SearchOutcome(emptyList(), emptyList(), noProviders = true)
+        val failures = mutableListOf<ProviderFailure>()
+        val items = mutableListOf<SourceTitle>()
+        coroutineScope {
+            providers.map { p ->
+                async {
+                    try {
+                        val body = client.callJson(p.id, "search", mapOf("query" to query))
+                        parseItems(p, body.optJSONArray("results"))
+                    } catch (e: Exception) {
+                        synchronized(failures) { failures += ProviderFailure(p.name, reasonOf(e)) }
+                        emptyList()
+                    }
+                }
+            }.awaitAll().forEach { items += it }
+        }
+        val groups = TitleGrouper.group(items)
+        lastSearchGroups = groups
+        SearchOutcome(groups, failures, noProviders = false)
+    }
+
+    suspend fun loadDetail(providerId: String, url: String): TitleDetailData = withContext(Dispatchers.IO) {
+        val body = client.callJson(providerId, "load", mapOf("url" to url))
+        val d = body.optJSONObject("detail")
+            ?: throw CompanionCallException("EMPTY_DETAIL", "Sumber tidak mengembalikan detail judul ini.")
+        val episodes = mutableListOf<EpisodeData>()
+        d.optJSONArray("episodes")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val e = arr.optJSONObject(i) ?: continue
+                episodes += EpisodeData(
+                    data = e.optString("data"),
+                    name = if (e.isNull("name")) null else e.optString("name"),
+                    season = if (e.isNull("season")) null else e.optInt("season"),
+                    episode = if (e.isNull("episode")) null else e.optInt("episode"),
+                )
+            }
+        }
+        TitleDetailData(
+            providerId = providerId,
+            name = d.optString("name"),
+            url = d.optString("url", url),
+            typeRaw = if (d.isNull("type")) null else d.optString("type"),
+            plot = if (d.isNull("plot")) null else d.optString("plot"),
+            year = if (d.isNull("year")) null else d.optInt("year"),
+            dataUrl = if (d.isNull("dataUrl")) null else d.optString("dataUrl"),
+            episodes = episodes,
+            showStatus = if (d.isNull("showStatus")) null else d.optString("showStatus"),
+        )
+    }
+
+    /**
+     * Keadaan subtitle dibuktikan dari resolusi tautan (loadLinks) satu
+     * episode/film — data yang sama yang nanti dipakai pemutar, bukan tebakan.
+     */
+    suspend fun probeSubtitles(providerId: String, data: String): SubtitleProbe {
+        val key = "$providerId|$data"
+        subtitleCache[key]?.let { return it }
+        val probe = withContext(Dispatchers.IO) {
+            try {
+                val body = client.callJson(providerId, "loadLinks", mapOf("data" to data))
+                val langs = mutableListOf<String>()
+                body.optJSONArray("subtitles")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.optString("lang")?.takeIf { it.isNotEmpty() }?.let { langs += it }
+                    }
+                }
+                val linkCount = body.optJSONArray("links")?.length() ?: 0
+                SubtitleProbe(SubtitleStateResolver.fromLanguages(langs), linkCount, failed = false)
+            } catch (e: Exception) {
+                SubtitleProbe(SubtitleState.Unknown, linkCount = 0, failed = true)
+            }
+        }
+        subtitleCache[key] = probe
+        return probe
+    }
+
+    /** Semua sumber yang dikenal untuk satu judul, dari hasil Beranda/Cari terakhir. */
+    fun siblingsOf(providerId: String, url: String): List<SourceTitle> {
+        val fromSearch = lastSearchGroups.firstOrNull { g -> g.sources.any { it.providerId == providerId && it.url == url } }
+        if (fromSearch != null) return fromSearch.sources
+        if (lastHomeItems.isNotEmpty()) {
+            val groups = TitleGrouper.group(lastHomeItems)
+            val fromHome = groups.firstOrNull { g -> g.sources.any { it.providerId == providerId && it.url == url } }
+            if (fromHome != null) return fromHome.sources
+        }
+        return emptyList()
+    }
+
+    suspend fun providersInfo(): List<ProviderInfo> = withContext(Dispatchers.IO) { client.providersInfo() }
+
+    private fun parseSections(p: ProviderInfo, body: JSONObject): List<HomeRailData> {
+        val out = mutableListOf<HomeRailData>()
+        val sections = body.optJSONArray("sections") ?: return out
+        for (i in 0 until sections.length()) {
+            val s = sections.optJSONObject(i) ?: continue
+            val items = parseItems(p, s.optJSONArray("items"))
+            if (items.isNotEmpty()) {
+                out += HomeRailData(p.id, p.name, s.optString("name"), items)
+            }
+        }
+        return out
+    }
+
+    private fun parseItems(p: ProviderInfo, arr: org.json.JSONArray?): List<SourceTitle> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<SourceTitle>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out += SourceTitle(
+                providerId = p.id,
+                providerName = p.name,
+                providerLang = p.lang,
+                name = o.optString("name"),
+                url = o.optString("url"),
+                typeRaw = if (o.isNull("type")) null else o.optString("type"),
+                posterUrl = if (o.isNull("posterUrl")) null else o.optString("posterUrl"),
+                year = if (o.isNull("year")) null else o.optInt("year"),
+                quality = if (o.isNull("quality")) null else o.optString("quality"),
+            )
+        }
+        return out
+    }
+
+    private fun reasonOf(e: Exception): String = when (e) {
+        is CompanionNotConnectedException -> "Runtime belum terhubung."
+        is CompanionCallException -> e.message ?: e.code
+        else -> e.message ?: e.javaClass.simpleName
+    }
+}
+
+/** Pemegang repositori tunggal aplikasi, dibangun dari token runtime tersimpan. */
+object CatalogRuntime {
+    @Volatile private var repo: CatalogRepository? = null
+
+    fun repository(context: Context): CatalogRepository {
+        repo?.let { return it }
+        val token = context.getSharedPreferences(RuntimePrefs.FILE, Context.MODE_PRIVATE)
+            .getString(RuntimePrefs.KEY_TOKEN, null)
+            ?: throw CompanionNotConnectedException("Token runtime belum dibuat.")
+        val created = CatalogRepository(HttpCompanionClient(token))
+        repo = created
+        return created
+    }
+}
