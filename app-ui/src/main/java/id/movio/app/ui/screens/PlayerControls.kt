@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -245,7 +246,14 @@ fun PlayerSurface(
         }
 
         hud?.let { info ->
-            HudPill(info = info, modifier = Modifier.align(Alignment.Center))
+            // Di atas titik tengah: titik tengah persis ditempati tombol
+            // jeda/putar besar saat kontrol tampil, pil di sana tertutup.
+            HudPill(
+                info = info,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = (-112).dp),
+            )
         }
 
         if (state.slowSource && !state.locked) {
@@ -505,6 +513,17 @@ private fun CoachMark(onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.55f))
+            // Semua ketuk ditelan lapisan ini: tanpa penangkap, ketukan di
+            // luar tombol tembus ke lapisan gesture pemutar di bawahnya.
+            // Tombol "Mengerti" tetap menerima ketuknya — penangan keturunannya
+            // berjalan lebih dulu dari penangan leluhur ini.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
             .padding(MovioSpacing.ScreenPadding),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

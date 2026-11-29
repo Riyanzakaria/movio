@@ -112,6 +112,17 @@ class CompanionService : Service() {
         return JSONObject(b?.getString("resultJson") ?: "{}")
     }
 
+    /** Anggaran dispatch :ext per kelas panggilan (pasangan tabel DispatchBudgets
+     *  di domain aplikasi): resolusi tautan dapat mengurai halaman batch berisi
+     *  puluhan episode beserta cerminnya, jadi kelasnya paling longgar; detail
+     *  di tengah; katalog tetap pendek. Watchdog tetap memutus tepat pada
+     *  batas kelasnya — dispatch menggantung tidak pernah ditunggu tanpa batas. */
+    private fun extBudgetSec(method: String?): Long = when (method) {
+        "loadLinks" -> 120
+        "load" -> 60
+        else -> 20
+    }
+
     private fun callExt(what: Int, data: Bundle, timeoutSec: Long = 20): JSONObject {
         val m = extMessenger ?: throw CallException(Err.EXT_UNAVAILABLE, "Proses :ext belum terhubung")
         val id = synchronized(this) { ++seq }
@@ -224,8 +235,9 @@ class CompanionService : Service() {
                     }
                     path == "/call" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val data = Bundle().apply { putString("provider", j.getString("provider")); putString("method", j.getString("method")); putString("argsJson", j.optJSONObject("args")?.toString() ?: "{}") }
-                        200 to callExt(2, data).toString()
+                        val callMethod = j.getString("method")
+                        val data = Bundle().apply { putString("provider", j.getString("provider")); putString("method", callMethod); putString("argsJson", j.optJSONObject("args")?.toString() ?: "{}") }
+                        200 to callExt(2, data, timeoutSec = extBudgetSec(callMethod)).toString()
                     }
                     else -> 404 to errorJson("NOT_FOUND", "Endpoint tidak dikenal: $method $path")
                 }

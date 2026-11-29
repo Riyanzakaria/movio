@@ -2,6 +2,7 @@ package id.movio.app.data
 
 import android.util.Base64
 import id.movio.companionclient.CompanionClient
+import id.movio.domain.DispatchBudgets
 import id.movio.companionclient.CompanionEndpoints
 import id.movio.companionclient.CompanionHealth
 import id.movio.companionclient.CompanionNotConnectedException
@@ -97,13 +98,22 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
             .put("provider", providerId)
             .put("method", method)
             .put("args", argsJson)
-        return request("POST", CompanionEndpoints.PATH_CALL, payload)
+        return request(
+            "POST", CompanionEndpoints.PATH_CALL, payload,
+            readTimeoutMs = DispatchBudgets.clientReadTimeoutMs(method),
+        )
     }
 
-    private fun request(method: String, path: String, payload: JSONObject?, auth: Boolean = true): JSONObject {
+    private fun request(
+        method: String,
+        path: String,
+        payload: JSONObject?,
+        auth: Boolean = true,
+        readTimeoutMs: Long = 70_000,
+    ): JSONObject {
         val conn = URL(CompanionEndpoints.BASE_URL + path).openConnection() as HttpURLConnection
         conn.connectTimeout = 5_000
-        conn.readTimeout = 70_000
+        conn.readTimeout = readTimeoutMs.toInt()
         conn.requestMethod = method
         if (auth) conn.setRequestProperty(CompanionEndpoints.TOKEN_HEADER, token)
         try {

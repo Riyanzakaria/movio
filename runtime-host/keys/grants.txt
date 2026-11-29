@@ -18,8 +18,10 @@ e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.
 # indostream/Kuramanime v44
 727b97268232e87605c77d4f463c54f911dcefc830cdba210bf7ea5808ab9060 network=v20.kuramanime.ing,embedrise.com,kuramadrive.com,kuramalink.app,lbx.to,nyomo.my.id,ridoo.net,streamhide.to,streamruby.com,www.linkbox.to,linkbox.to
 # indostream/Otakudesu v21 — termasuk desustream.com (rantai cermin loadLinks
-# merujuk ke link.desustream.com).
-3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co
+# merujuk ke link.desustream.com) dan filelions.live (cermin filelions pada
+# halaman film sekali-tamat, embed-nya di domain itu).
+3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co,filelions.live
 # indostream/Samehadaku v29 — termasuk blogger.com (halaman episode adalah
-# embed www.blogger.com).
-33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com
+# embed www.blogger.com) dan acefile.co (kotak unduhan halaman episode lama
+# hanya menyediakan acefile di antara host yang extractornya ada).
+33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com,acefile.co

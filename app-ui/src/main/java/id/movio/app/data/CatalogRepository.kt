@@ -1,10 +1,12 @@
 package id.movio.app.data
 
 import android.content.Context
+import id.movio.app.player.StreamHttp
 import id.movio.app.runtime.RuntimePrefs
 import id.movio.companionclient.CompanionNotConnectedException
 import id.movio.domain.EpisodeData
 import id.movio.domain.GroupedTitle
+import id.movio.domain.LinkOrdering
 import id.movio.domain.HomeRailData
 import id.movio.domain.ResolvedStreams
 import id.movio.domain.SourceTitle
@@ -14,7 +16,9 @@ import id.movio.domain.SubtitleStateResolver
 import id.movio.domain.SubtitleTrack
 import id.movio.domain.TitleDetailData
 import id.movio.domain.TitleGrouper
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -54,6 +58,7 @@ class CatalogRepository(private val client: HttpCompanionClient) {
     @Volatile private var lastSearchGroups: List<GroupedTitle> = emptyList()
     private val subtitleCache = mutableMapOf<String, SubtitleProbe>()
     private val resolveCache = mutableMapOf<String, ResolvedStreams>()
+    private val warmScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     suspend fun loadHome(): HomeOutcome = withContext(Dispatchers.IO) {
         val providers = client.providersInfo()
@@ -190,6 +195,10 @@ class CatalogRepository(private val client: HttpCompanionClient) {
             ResolvedStreams(links, subtitles, providerOk = body.optBoolean("ok"))
         }
         synchronized(resolveCache) { resolveCache[key] = resolved }
+        // Resolusi berjalan saat Detail dibuka (lewat probe subtitle), jadi
+        // koneksi ke host berkas kandidat teratas dipanaskan di sini juga —
+        // pengguna yang menekan Putar tidak membayar DNS+TLS dari nol.
+        StreamHttp.warmUp(LinkOrdering.playableInOrder(resolved.links), warmScope)
         return resolved
     }
 

@@ -56,14 +56,17 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.PosterLoader
+import id.movio.app.player.LinkRacer
 import id.movio.app.player.PlayerRequest
 import id.movio.app.player.PlayerSession
+import id.movio.app.player.StreamHttp
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
@@ -80,7 +83,6 @@ import kotlinx.coroutines.launch
 
 private const val TAG_START = "MovioStart"
 private const val TAG_PLAYER = "MovioPlayer"
-private const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"
 
 private sealed interface PlayPhase {
     data object Preview : PlayPhase
@@ -175,7 +177,13 @@ fun PlayerScreen(onBack: () -> Unit) {
 
     val engine = remember { EngineState() }
     val player = remember {
-        ExoPlayer.Builder(context).build()
+        // Ambang mulai rendah supaya frame pertama keluar secepat byte awal
+        // mengizinkan; cadangan buffer penuh tetap besar untuk stabilitas.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 60_000, 1_000, 2_500)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build()
     }
 
     val episodes = request?.episodes ?: emptyList()
@@ -217,11 +225,12 @@ fun PlayerScreen(onBack: () -> Unit) {
         if (link.referer.isNotEmpty() && headers.keys.none { it.equals("Referer", ignoreCase = true) }) {
             headers["Referer"] = link.referer
         }
-        val ua = headers.remove("User-Agent") ?: DEFAULT_UA
-        return DefaultHttpDataSource.Factory()
+        val ua = headers.remove("User-Agent") ?: StreamHttp.DEFAULT_UA
+        // Klien yang sama dengan pemanasan & balapan: koneksi yang sudah
+        // terbuka ke host berkas dipakai ulang, bukan dibuka dari nol.
+        return OkHttpDataSource.Factory(StreamHttp.client)
             .setUserAgent(ua)
             .setDefaultRequestProperties(headers)
-            .setAllowCrossProtocolRedirects(true)
     }
 
     fun playCandidate(index: Int, resume: Long) {
@@ -242,12 +251,17 @@ fun PlayerScreen(onBack: () -> Unit) {
         Log.i(TAG_PLAYER, "putar kandidat $index/${engine.candidates.size} sumber=$providerName kualitas=${link.qualityLabel} tipe=${link.type}")
     }
 
-    fun startResolved(res: ResolvedStreams, resume: Long) {
+    suspend fun startResolved(res: ResolvedStreams, resume: Long) {
         resolved = res
         engine.candidates = LinkOrdering.playableInOrder(res.links)
         if (engine.candidates.isEmpty()) {
             phase = PlayPhase.Failed("Sumber ini tidak mengembalikan tautan yang bisa diputar.")
             return
+        }
+        // Kandidat teratas dibalap byte-pertamanya: server yang menjawab
+        // paling cepat yang diputar, bukan sekadar urutan daftar.
+        if (engine.candidates.size > 1) {
+            engine.candidates = LinkRacer.race(engine.candidates)
         }
         playCandidate(0, resume)
     }

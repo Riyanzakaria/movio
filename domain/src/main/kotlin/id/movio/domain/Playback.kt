@@ -164,3 +164,48 @@ object StartBudget {
         return sorted[sorted.size / 2]
     }
 }
+
+/**
+ * Anggaran waktu dispatch ke runtime, per kelas panggilan. Resolusi tautan
+ * (loadLinks) satu panggilan dapat mengurai halaman batch berisi puluhan
+ * episode beserta cermin-cerminnya, jadi kelasnya paling longgar; panggilan
+ * katalog tetap pendek. Batas atas tiap kelas tetap ada — dispatch yang
+ * benar-benar menggantung tetap terputus pada batas kelasnya. Runtime
+ * memakai nilai yang sama dalam detik; klien HTTP memberi kelonggaran di
+ * atasnya untuk perjalanan loopback dan serialisasi.
+ */
+object DispatchBudgets {
+    const val LINKS_MS = 120_000L
+    const val DETAIL_MS = 60_000L
+    const val CATALOG_MS = 20_000L
+    const val CLIENT_MARGIN_MS = 30_000L
+
+    fun runtimeBudgetMs(method: String): Long = when (method) {
+        "loadLinks" -> LINKS_MS
+        "load" -> DETAIL_MS
+        else -> CATALOG_MS
+    }
+
+    fun clientReadTimeoutMs(method: String): Long = runtimeBudgetMs(method) + CLIENT_MARGIN_MS
+}
+
+/** Hasil satu peserta balapan tautan: lama sampai byte pertama tiba, atau null bila gagal/belum tiba. */
+data class RaceOutcome(val url: String, val firstByteMs: Long?)
+
+/**
+ * Urutan kandidat sesudah balapan byte-pertama: tautan yang byte pertamanya
+ * tiba paling awal pindah ke depan, sisanya mempertahankan urutan mutu
+ * semula. Bila tidak ada peserta yang menghasilkan byte, urutan asal
+ * dikembalikan apa adanya.
+ */
+object LinkRace {
+    fun order(candidates: List<StreamLink>, outcomes: List<RaceOutcome>): List<StreamLink> {
+        val winner = outcomes.filter { it.firstByteMs != null }.minByOrNull { it.firstByteMs!! }
+            ?: return candidates
+        val idx = candidates.indexOfFirst { it.url == winner.url }
+        if (idx <= 0) return candidates
+        val out = candidates.toMutableList()
+        out.add(0, out.removeAt(idx))
+        return out
+    }
+}
