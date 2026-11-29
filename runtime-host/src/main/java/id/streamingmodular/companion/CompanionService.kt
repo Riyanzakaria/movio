@@ -38,24 +38,46 @@ class CompanionService : Service() {
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { extMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { extMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { extMessenger = null; bindHosts() }
     }
 
     private val connPy = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { pyMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { pyMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { pyMessenger = null; bindHosts() }
     }
 
     private val connJs = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { jsMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { jsMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { jsMessenger = null; bindHosts() }
     }
 
     override fun onCreate() {
         super.onCreate()
-        bindService(Intent(this, ExtHostService::class.java), conn, Context.BIND_AUTO_CREATE)
-        bindService(Intent(this, PyHostService::class.java), connPy, Context.BIND_AUTO_CREATE)
-        bindService(Intent(this, JsHostService::class.java), connJs, Context.BIND_AUTO_CREATE)
+        bindHosts()
+    }
+
+    /**
+     * Mengikat proses-proses pembantu yang belum terhubung. Ikatan adalah
+     * satu-satunya jalan pekerjaan sampai ke extension, dan proses
+     * pembantu bisa dibunuh sistem kapan pun aplikasi berada di latar
+     * belakang — jadi ikatan tidak boleh dianggap sekali jadi: fungsi ini
+     * dipanggil saat layanan dibuat, setiap kali sebuah ikatan putus, dan
+     * setiap kali layanan disentuh ulang lewat perintah mulai. Yang sudah
+     * terhubung dilewati; memanggilnya berulang tidak berbahaya.
+     */
+    private fun bindHosts() {
+        if (extMessenger == null) {
+            try { bindService(Intent(this, ExtHostService::class.java), conn, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :ext belum berhasil: ${e.message}") }
+        }
+        if (pyMessenger == null) {
+            try { bindService(Intent(this, PyHostService::class.java), connPy, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :py belum berhasil: ${e.message}") }
+        }
+        if (jsMessenger == null) {
+            try { bindService(Intent(this, JsHostService::class.java), connJs, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :js belum berhasil: ${e.message}") }
+        }
     }
 
     private fun jsQuarantineCheck(provider: String) {
@@ -77,7 +99,17 @@ class CompanionService : Service() {
         val latch = CountDownLatch(1)
         synchronized(replies) { replies[id] = latch to null }
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            // Binder mati: proses pembantunya sudah tidak ada. Bersihkan
+            // pegangan lama, ikat ulang, dan jawab dengan kode yang jujur —
+            // bukan galat internal generik.
+            jsMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :js belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             if (strikeProvider != null) jsRecordStrike(strikeProvider)
@@ -89,11 +121,34 @@ class CompanionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        token = intent?.getStringExtra("token") ?: token.ifEmpty {
-            java.util.UUID.randomUUID().toString().also { Log.i("Companion", "Token dibuat: $it") }
-        }
+        token = resolveToken(intent?.getStringExtra("token"))
+        bindHosts()
         if (!running) { running = true; Thread { serve() }.start() }
         return START_STICKY
+    }
+
+    /**
+     * Token layanan harus selalu sama dengan token yang dibaca aplikasi.
+     * Urutannya: token yang dibawa perintah mulai (jalur normal dari
+     * activity), lalu token tersimpan yang ditulis aplikasi, lalu token
+     * yang sudah dipegang layanan ini, dan terakhir token acak baru yang
+     * langsung disimpan. Tanpa urutan ini, layanan yang lahir kembali
+     * lewat restart otomatis sistem — tanpa intent — akan memakai token
+     * acak yang tidak dikenal siapa pun, dan semua panggilan aplikasi
+     * ditolak sebagai tidak sah sampai activity berikutnya menimpanya.
+     * Nama berkas dan kunci di bawah ini pasangan yang disengaja dengan
+     * tempat penyimpanan token di sisi aplikasi.
+     */
+    private fun resolveToken(fromIntent: String?): String {
+        if (!fromIntent.isNullOrEmpty()) return fromIntent
+        val prefs = getSharedPreferences("movio-runtime", Context.MODE_PRIVATE)
+        val saved = prefs.getString("token", null)
+        if (!saved.isNullOrEmpty()) return saved
+        if (token.isNotEmpty()) return token
+        val fresh = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("token", fresh).apply()
+        Log.i("Companion", "Token dibuat: $fresh")
+        return fresh
     }
 
     private fun callPy(what: Int, data: Bundle, timeoutSec: Long = 60): JSONObject {
@@ -102,7 +157,14 @@ class CompanionService : Service() {
         val latch = CountDownLatch(1)
         synchronized(replies) { replies[id] = latch to null }
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            pyMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :py belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             throw CallException(Err.EXT_TIMEOUT, "Timeout ${timeoutSec} dtk menunggu proses :py")
@@ -130,7 +192,14 @@ class CompanionService : Service() {
         synchronized(replies) { replies[id] = latch to null }
         // Korelasi balasan via reqId yang digemakan proses :ext di Bundle balasannya.
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            extMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :ext belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             throw CallException(Err.EXT_TIMEOUT, "Timeout ${timeoutSec} dtk menunggu proses :ext (kemungkinan crash — periksa logcat)")

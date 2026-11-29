@@ -1,30 +1,43 @@
 package id.movio.app
 
 import android.app.PictureInPictureParams
-import android.content.Intent
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import id.movio.app.player.FixturePlayRequest
 import id.movio.app.player.PlayerSession
-import id.movio.app.runtime.RuntimePrefs
+import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.ui.theme.MovioTheme
-import id.streamingmodular.companion.CompanionService
-import java.util.UUID
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startRuntime()
-        startBenchSeedIfPresent()
+        RuntimeRecovery.startRuntimeService(this, intent)
+        installSeedTriggerIfPresent()
+        lifecycleScope.launch { RuntimeRecovery.ensure(applicationContext) }
         readFixtureExtra()
         setContent {
             MovioTheme {
                 MovioApp()
             }
         }
+    }
+
+    /**
+     * Kembali ke depan adalah momen pemeriksaan kesehatan runtime: sistem
+     * bisa saja membunuh proses pembantu selama aplikasi di latar belakang,
+     * dan tanpa pemeriksaan ini kerusakannya baru ketahuan sebagai katalog
+     * yang hilang. Pemeriksaan yang sehat selesai dalam satu pembacaan
+     * status dan tidak mengubah apa pun di layar.
+     */
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { RuntimeRecovery.ensure(applicationContext) }
     }
 
     /**
@@ -44,10 +57,14 @@ class MainActivity : ComponentActivity() {
 
     // Varian bangku uji membawa pengisi registri di source set-nya sendiri;
     // varian bawaan tidak punya kelas itu dan langkah ini berhenti di situ.
-    private fun startBenchSeedIfPresent() {
+    // Pengisi dipasang sebagai pemicu, bukan dipanggil langsung, supaya
+    // penjaga kesehatan runtime yang memutuskan kapan registri perlu
+    // diisi ulang — bukan hanya saat aplikasi pertama dibuka.
+    private fun installSeedTriggerIfPresent() {
         try {
             val seed = Class.forName("id.movio.app.bench.BenchSeed")
-            seed.getMethod("start", android.content.Context::class.java).invoke(null, this)
+            val ensure = seed.getMethod("ensure", Context::class.java)
+            RuntimeRecovery.seedTrigger = { ctx -> ensure.invoke(null, ctx) }
         } catch (e: ClassNotFoundException) {
             // Bukan varian bangku uji.
         }
@@ -63,22 +80,5 @@ class MainActivity : ComponentActivity() {
                     .build(),
             )
         }
-    }
-
-    /**
-     * Runtime provider berjalan sebagai service di aplikasi ini juga: server
-     * HTTP lokalnya yang kemudian mengarahkan pekerjaan ke proses :ext/:py/:js.
-     * Tokennya acak per pemasangan dan disimpan privat; build debug boleh
-     * menimpanya lewat extra intent "token" untuk keperluan pengujian.
-     */
-    private fun startRuntime() {
-        val prefs = getSharedPreferences(RuntimePrefs.FILE, MODE_PRIVATE)
-        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        val fromIntent = if (debuggable) intent?.getStringExtra("token") else null
-        val token = fromIntent
-            ?: prefs.getString(RuntimePrefs.KEY_TOKEN, null)
-            ?: UUID.randomUUID().toString()
-        prefs.edit().putString(RuntimePrefs.KEY_TOKEN, token).apply()
-        startService(Intent(this, CompanionService::class.java).putExtra("token", token))
     }
 }

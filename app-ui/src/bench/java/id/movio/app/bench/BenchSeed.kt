@@ -19,20 +19,34 @@ import kotlinx.coroutines.launch
  * menggandakan apa pun, dan gagalnya satu provider tidak menghalangi yang
  * lain. Kelas ini hanya ada di source set bench; varian bawaan tidak
  * memuatnya dan tidak memuat asetnya.
+ *
+ * Pengisian bisa dipanggil berulang: registri hidup di memori proses
+ * pembantu, jadi proses yang lahir kembali di tengah sesi membawanya
+ * kosong dan perlu diisi ulang persis seperti buka pertama. Penjaga
+ * in-flight memastikan dua panggilan yang berdekatan tidak mengimpor
+ * dua kali bersamaan; idempotensi per provider menahan sisanya.
  */
 object BenchSeed {
     private const val TAG = "MovioBenchSeed"
     private const val ASSET_DIR = "providers"
     private val ASSET_FILES = listOf("Dubbindo.cs3", "Samehadaku.cs3", "Otakudesu.cs3")
 
-    @Volatile private var started = false
+    @Volatile private var running = false
 
     @JvmStatic
-    fun start(context: Context) {
-        if (started) return
-        started = true
+    fun ensure(context: Context) {
+        synchronized(this) {
+            if (running) return
+            running = true
+        }
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch { seed(appContext) }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                seed(appContext)
+            } finally {
+                synchronized(BenchSeed) { running = false }
+            }
+        }
     }
 
     private suspend fun seed(context: Context) {

@@ -39,6 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,7 @@ import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.HomeOutcome
 import id.movio.app.data.SearchOutcome
+import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.runtime.RuntimeState
 import id.movio.app.runtime.RuntimeStatus
 import id.movio.app.ui.components.AlertIcon
@@ -92,6 +95,7 @@ import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Tombol ikon lingkaran di bar atas (permukaan terangkat, target 40dp visual). */
@@ -152,6 +156,7 @@ fun BerandaScreen(
     onPlayTitle: (SourceTitle) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var loadKey by remember { mutableIntStateOf(0) }
     var ui by remember { mutableStateOf<HomeUi>(HomeUi.Loading) }
 
@@ -168,6 +173,30 @@ fun BerandaScreen(
             HomeUi.Ready(outcome, languages)
         } catch (e: Exception) {
             HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
+        }
+    }
+
+    // Runtime yang dipulihkan di latar (mis. sesudah proses pembantunya
+    // dibunuh sistem) memuat ulang katalog hanya bila layar ini memang
+    // sedang gagal atau kosong — katalog yang sehat tidak berkedip.
+    val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
+    LaunchedEffect(recoveredTick) {
+        if (recoveredTick == 0) return@LaunchedEffect
+        val s = ui
+        val needsReload = when (s) {
+            is HomeUi.Failed -> true
+            is HomeUi.Ready -> s.outcome.noProviders || s.outcome.rails.isEmpty()
+            HomeUi.Loading -> false
+        }
+        if (needsReload) loadKey++
+    }
+
+    // Coba lagi di sini bukan sekadar membaca ulang: ia meminta penjaga
+    // runtime membangun ulang sambungan lebih dulu, baru katalog dibaca.
+    val retryLoad: () -> Unit = {
+        scope.launch {
+            RuntimeRecovery.ensure(context)
+            loadKey++
         }
     }
 
@@ -193,7 +222,7 @@ fun BerandaScreen(
             HomeUi.Loading -> HomeSkeleton()
             is HomeUi.Failed -> CatalogError(
                 message = s.reason,
-                onRetry = { loadKey++ },
+                onRetry = retryLoad,
                 onOpenProvider = onOpenProvider,
             )
             is HomeUi.Ready -> {
@@ -207,14 +236,14 @@ fun BerandaScreen(
                     )
                     outcome.rails.isEmpty() && outcome.failures.isNotEmpty() -> CatalogError(
                         message = "Semua sumber gagal menjawab. Periksa sambunganmu, lalu coba lagi.",
-                        onRetry = { loadKey++ },
+                        onRetry = retryLoad,
                         onOpenProvider = onOpenProvider,
                     )
                     outcome.rails.isEmpty() -> EmptyState(
                         title = "Katalog masih kosong",
                         message = "Provider yang terpasang belum mengembalikan judul apa pun saat ini.",
                         actionLabel = "Coba lagi",
-                        onAction = { loadKey++ },
+                        onAction = retryLoad,
                     )
                     else -> {
                         val visibleRails = outcome.rails.mapNotNull { rail ->
@@ -237,7 +266,7 @@ fun BerandaScreen(
                                 onFilterChange = onFilterChange,
                                 onOpenTitle = onOpenTitle,
                                 onPlayTitle = onPlayTitle,
-                                onRetry = { loadKey++ },
+                                onRetry = retryLoad,
                             )
                         }
                     }
@@ -788,11 +817,27 @@ fun KoleksiScreen(onOpenBeranda: () -> Unit) {
 @Composable
 fun ProviderScreen(onOpenBeranda: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var refreshKey by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<RuntimeState>(RuntimeState.Loading) }
     LaunchedEffect(refreshKey) {
         state = RuntimeState.Loading
         state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(context) }
+    }
+
+    // Pemulihan runtime yang terjadi dari jalur lain (kembali ke depan,
+    // Coba lagi di Beranda) menyegarkan layar ini hanya bila keadaannya
+    // memang yang dipulihkan: belum tersambung, atau tersambung dengan
+    // registri yang sempat kosong.
+    val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
+    LaunchedEffect(recoveredTick) {
+        if (recoveredTick == 0) return@LaunchedEffect
+        val s = state
+        if (s is RuntimeState.Unreachable ||
+            (s is RuntimeState.Connected && s.providerNames.isEmpty())
+        ) {
+            refreshKey++
+        }
     }
     Column(
         modifier = Modifier
@@ -857,6 +902,20 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                         style = MovioType.Body,
                         color = MovioColors.TextSecondary,
                     )
+                    // Registri bisa kosong karena runtime baru lahir kembali
+                    // di tengah sesi; Coba lagi di sini meminta penjaga
+                    // runtime memeriksa dan mengisinya ulang, bukan sekadar
+                    // membaca ulang daftar yang kosong.
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                RuntimeRecovery.ensure(context)
+                                refreshKey++
+                            }
+                        },
+                    ) {
+                        Text(text = "Coba lagi", style = MovioType.Label, color = MovioColors.Accent)
+                    }
                 } else {
                     for (entry in s.providers) {
                         ProviderCard(name = entry.name, rightsLabel = entry.rightsLabel, rightsVerified = entry.rightsVerified)
@@ -878,7 +937,15 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                 Button(
-                    onClick = { refreshKey++ },
+                    // Coba lagi membangun ulang sambungan lebih dulu lewat
+                    // penjaga runtime; membaca ulang keadaan yang mati
+                    // tidak akan pernah menyembuhkannya.
+                    onClick = {
+                        scope.launch {
+                            RuntimeRecovery.ensure(context)
+                            refreshKey++
+                        }
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MovioColors.Accent,
                         contentColor = MovioColors.Bg,
