@@ -4,7 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.view.ViewGroup
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -352,52 +355,94 @@ private fun HudPill(info: HudInfo, modifier: Modifier = Modifier) {
     }
 }
 
-/** Saat terkunci semua kontrol mati; membuka kunci = tekan-tahan 600ms pada gembok. */
+private const val UNLOCK_HOLD_MS = 600L
+
+/**
+ * Saat terkunci semua kontrol mati; membuka kunci = tekan-tahan pada
+ * gembok sampai lingkaran progresnya penuh (600ms).
+ *
+ * Deteksinya memakai primitif standar — awaitFirstDown lalu menunggu
+ * lepas dengan batas waktu — bukan pemindaian peristiwa mentah: jari
+ * asli tidak pernah diam sempurna dan tidak selalu mulai tepat di
+ * tengah target, jadi detektor harus toleran gerak kecil dan memberi
+ * umpan balik selama ditahan. Lingkaran progres di sekeliling gembok
+ * adalah umpan balik itu: tanpa respons visual, pengguna tidak tahu
+ * tahanannya sedang terbaca atau tidak. Petunjuk duduk di kanan bawah
+ * tepat di atas gembok dengan latar scrim — bukan di tengah bawah,
+ * karena zona itu milik teks subtitle dan petunjuknya tertutup.
+ */
 @Composable
 private fun LockedOverlay(onUnlock: () -> Unit) {
+    var holding by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(holding) {
+        if (holding) {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(UNLOCK_HOLD_MS.toInt(), easing = LinearEasing),
+            )
+        } else {
+            progress.snapTo(0f)
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(MovioSpacing.Lg)
-                .size(56.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f))
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.changes.any { it.changedToDown() }) {
-                                val releasedEarly = withTimeoutOrNull(600) {
+                .padding(MovioSpacing.Lg),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                text = "Layar terkunci — tekan dan tahan gembok untuk membuka",
+                style = MovioType.Caption,
+                color = MovioColors.TextPrimary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(MovioRadius.Chip))
+                    .background(MovioColors.Scrim)
+                    .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f))
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitFirstDown(requireUnconsumed = false)
+                                holding = true
+                                val released = withTimeoutOrNull(UNLOCK_HOLD_MS) {
                                     var up = false
                                     while (!up) {
                                         val e = awaitPointerEvent()
-                                        up = e.changes.all { !it.pressed }
+                                        up = e.changes.none { it.pressed }
                                     }
                                     true
                                 }
-                                if (releasedEarly == null) onUnlock()
+                                holding = false
+                                if (released == null) onUnlock()
                             }
                         }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = LockIcon,
-                contentDescription = "Layar terkunci — tekan dan tahan untuk membuka",
-                tint = MovioColors.TextPrimary,
-                modifier = Modifier.size(28.dp),
-            )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { progress.value },
+                    modifier = Modifier.size(64.dp),
+                    color = MovioColors.Accent,
+                    trackColor = Color.Transparent,
+                    strokeWidth = 3.dp,
+                )
+                Icon(
+                    imageVector = LockIcon,
+                    contentDescription = "Layar terkunci — tekan dan tahan untuk membuka",
+                    tint = MovioColors.TextPrimary,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
         }
-        Text(
-            text = "Layar terkunci — tekan dan tahan gembok untuk membuka",
-            style = MovioType.Caption,
-            color = MovioColors.TextSecondary,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = MovioSpacing.Lg),
-        )
     }
 }
 

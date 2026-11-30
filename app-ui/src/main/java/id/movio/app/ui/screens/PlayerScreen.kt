@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -469,10 +471,15 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
     }
 
-    // Sesi untuk mini-player: lahir saat putar benar-benar berjalan,
-    // berakhir saat putar selesai total.
-    LaunchedEffect(phase) {
-        if (phase == PlayPhase.Playing) PlayerSession.beginSession(title)
+    // Sesi untuk mini-player: lahir saat putar benar-benar berjalan
+    // (frame pertama sudah tampil), berakhir saat putar selesai total.
+    // Percobaan putar yang gagal sebelum frame pertama tidak
+    // meninggalkan sesi: belum ada tontonan apa pun untuk dilanjutkan,
+    // jadi bar mini-player tidak boleh menawarkannya.
+    LaunchedEffect(phase, firstFrameTick) {
+        if (phase == PlayPhase.Playing && engine.firstFrameAtMs > 0) {
+            PlayerSession.beginSession(title)
+        }
     }
     LaunchedEffect(ended) {
         if (ended) PlayerSession.endSession()
@@ -914,7 +921,14 @@ private fun PlayerSheets(
     onPickSource: (SourceTitle) -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MovioColors.Surface) {
-        Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
+        // Isi sheet wajib bisa digulir: tanpa gulir, pilihan yang melebihi
+        // tinggi sheet terpotong dan tidak bisa dijangkau sama sekali
+        // (terbukti di HP: pilihan "Mati" terpotong setengah).
+        Column(
+            modifier = Modifier
+                .padding(MovioSpacing.ScreenPadding)
+                .verticalScroll(rememberScrollState()),
+        ) {
             when (sheet) {
                 PlayerSheet.Quality -> {
                     Text(text = "Kualitas", style = MovioType.Title, color = MovioColors.TextPrimary)
@@ -944,7 +958,7 @@ private fun PlayerSheets(
                     SheetRow(label = "Mati", active = selectedSubtitle == null, onClick = { onPickSubtitle(null) })
                     for (track in subtitles) {
                         SheetRow(
-                            label = track.lang,
+                            label = id.movio.domain.LanguageNames.displayName(track.lang),
                             active = selectedSubtitle?.url == track.url,
                             onClick = { onPickSubtitle(track) },
                         )
@@ -1037,10 +1051,17 @@ private fun extractAudioOptions(tracks: Tracks): List<AudioOption> {
         for (i in 0 until group.length) {
             if (!group.isTrackSupported(i)) continue
             val format = group.getTrackFormat(i)
+            // Label trek untuk manusia: nama bahasa dari kode ISO mentah
+            // berkas media ("und" bukan bahasa), bitrate apa adanya,
+            // saluran dalam kata (stereo/mono), bukan singkatan "ch".
             val label = buildString {
-                append(format.language?.uppercase() ?: "Audio")
+                append(id.movio.domain.LanguageNames.displayName(format.language))
                 format.bitrate.takeIf { it > 0 }?.let { append(" · ${it / 1000} kbps") }
-                if (format.channelCount > 0) append(" · ${format.channelCount} ch")
+                when (format.channelCount) {
+                    1 -> append(" · mono")
+                    2 -> append(" · stereo")
+                    in 3..Int.MAX_VALUE -> append(" · ${format.channelCount} saluran")
+                }
             }
             out += AudioOption(label, group, i)
         }

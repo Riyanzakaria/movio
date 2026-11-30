@@ -41,6 +41,7 @@ import id.movio.domain.GroupedTitle
 import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
+import id.movio.domain.TitleNameCleaner
 
 /** Label jenis dalam Bahasa Indonesia untuk kartu dan Detail. */
 fun kindLabel(kind: TitleKind): String = when (kind) {
@@ -64,10 +65,12 @@ private const val LANDSCAPE_RATIO = 1.15f
  * poster yang hilang atau gagal dimuat tidak pernah meninggalkan kotak
  * kosong.
  *
- * Aturan gambar per slot: gambar lanskap (rasio
- * intrinsik > 1,15 — misalnya cuplikan episode beresolusi rendah) dirender
- * UTUH dengan ContentScale.Fit di atas Poster Mesin, tidak pernah
- * dipotong-zum ke bingkai poster; gambar potret/2:3 memakai Crop.
+ * Aturan gambar per slot: slot potret memakai Crop untuk gambar potret;
+ * gambar lanskap yang jatuh ke slot potret dirender utuh (Fit) di atas
+ * Poster Mesin tanpa teks — keadaan sementara yang dihindari rel Beranda
+ * dengan beralih ke kartu lanskap begitu rasio isinya diketahui lewat
+ * [onRatioKnown]. Slot yang memang lanskap (kartu lanskap, sampul
+ * episode) memakai [forceCrop] supaya gambar selalu memenuhi bingkai.
  * [showMachineText] mematikan teks bawaan Poster Mesin untuk slot yang
  * sudah membawa teksnya sendiri (hero, backdrop, thumbnail mini-player).
  */
@@ -78,6 +81,8 @@ fun PosterImage(
     year: Int?,
     modifier: Modifier = Modifier,
     showMachineText: Boolean = true,
+    forceCrop: Boolean = false,
+    onRatioKnown: ((Float) -> Unit)? = null,
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(MovioRadius.Poster))) {
         PosterMachineView(
@@ -108,7 +113,8 @@ fun PosterImage(
                     } else {
                         0f
                     }
-                    if (ratio > LANDSCAPE_RATIO) {
+                    if (ratio > 0f) onRatioKnown?.invoke(ratio)
+                    if (ratio > LANDSCAPE_RATIO && !forceCrop) {
                         // Gambar lanskap tampil utuh di tengah slot; pita atas
                         // dan bawahnya diisi Poster Mesin TANPA teks, supaya
                         // teks mesin tidak bertabrakan dengan gambar asli.
@@ -121,7 +127,7 @@ fun PosterImage(
                     Image(
                         painter = painter,
                         contentDescription = title,
-                        contentScale = if (ratio > LANDSCAPE_RATIO) {
+                        contentScale = if (ratio > LANDSCAPE_RATIO && !forceCrop) {
                             ContentScale.Fit
                         } else {
                             ContentScale.Crop
@@ -164,9 +170,25 @@ private fun AdultChip(modifier: Modifier = Modifier) {
  * judul maks 2 baris + elipsis, meta maks 1 baris + elipsis. Masuk dengan
  * koreografi token (fade + naik), membalas tekan dengan skala, dan poster
  * menjadi elemen bersama menuju Detail.
+ *
+ * Dua bentuk mengikuti isi rel: kartu poster 2:3 bawaan, dan kartu
+ * lanskap 16:9 ([landscape]) untuk rel berisi cuplikan lanskap — gambar
+ * lanskap di bingkai potret hanya tampil sebagai pita tipis mengambang
+ * di atas pengisi, jadi rel seperti itu digambar melebar dan gambarnya
+ * memenuhi bingkai. Nama tampil adalah nama bersih dari
+ * [TitleNameCleaner]; token kualitas yang terambil darinya menjadi
+ * lencana bila provider tidak menyediakan field kualitas sendiri.
  */
 @Composable
-fun TitleCard(item: SourceTitle, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TitleCard(
+    item: SourceTitle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    landscape: Boolean = false,
+    onPosterRatio: ((Float) -> Unit)? = null,
+) {
+    val cleaned = remember(item.name) { TitleNameCleaner.clean(item.name) }
+    val badge = item.quality?.takeIf { it.isNotBlank() } ?: cleaned.quality
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -180,18 +202,20 @@ fun TitleCard(item: SourceTitle, onClick: () -> Unit, modifier: Modifier = Modif
     ) {
         Box {
             PosterImage(
-                title = item.name,
+                title = cleaned.name,
                 posterUrl = item.posterUrl,
                 year = item.year,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
+                    .aspectRatio(if (landscape) 16f / 9f else 2f / 3f)
                     .posterSharedElement(posterSharedKey(item.providerId, item.url)),
+                forceCrop = landscape,
+                onRatioKnown = onPosterRatio,
             )
             if (item.isAdult) {
                 AdultChip(modifier = Modifier.align(Alignment.TopStart).padding(MovioSpacing.Xs))
             }
-            item.quality?.takeIf { it.isNotBlank() }?.let { quality ->
+            badge?.let { quality ->
                 QualityChip(
                     quality = quality,
                     modifier = Modifier.align(Alignment.TopEnd).padding(MovioSpacing.Xs),
@@ -200,7 +224,7 @@ fun TitleCard(item: SourceTitle, onClick: () -> Unit, modifier: Modifier = Modif
         }
         Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
-            text = item.name,
+            text = cleaned.name,
             style = MovioType.Label,
             color = MovioColors.TextPrimary,
             maxLines = 2,
@@ -209,7 +233,7 @@ fun TitleCard(item: SourceTitle, onClick: () -> Unit, modifier: Modifier = Modif
         val meta = listOfNotNull(
             item.year?.toString(),
             kindLabel(item.kind).ifEmpty { null },
-            item.quality,
+            badge,
         ).joinToString(" · ")
         if (meta.isNotEmpty()) {
             Text(
@@ -227,6 +251,8 @@ fun TitleCard(item: SourceTitle, onClick: () -> Unit, modifier: Modifier = Modif
 @Composable
 fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val item = group.primary
+    val cleaned = remember(item.name) { TitleNameCleaner.clean(item.name) }
+    val badge = item.quality?.takeIf { it.isNotBlank() } ?: cleaned.quality
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -240,7 +266,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
     ) {
         Box {
             PosterImage(
-                title = item.name,
+                title = cleaned.name,
                 posterUrl = item.posterUrl,
                 year = item.year,
                 modifier = Modifier
@@ -251,7 +277,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
             if (item.isAdult) {
                 AdultChip(modifier = Modifier.align(Alignment.TopStart).padding(MovioSpacing.Xs))
             }
-            item.quality?.takeIf { it.isNotBlank() }?.let { quality ->
+            badge?.let { quality ->
                 QualityChip(
                     quality = quality,
                     modifier = Modifier.align(Alignment.TopEnd).padding(MovioSpacing.Xs),
@@ -278,7 +304,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
         }
         Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
-            text = item.name,
+            text = cleaned.name,
             style = MovioType.Label,
             color = MovioColors.TextPrimary,
             maxLines = 2,
@@ -287,7 +313,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
         val meta = listOfNotNull(
             item.year?.toString(),
             kindLabel(item.kind).ifEmpty { null },
-            item.quality,
+            badge,
         ).joinToString(" · ")
         if (meta.isNotEmpty()) {
             Text(

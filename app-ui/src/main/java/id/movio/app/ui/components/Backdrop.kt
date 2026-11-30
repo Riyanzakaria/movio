@@ -108,7 +108,7 @@ fun BackdropHero(
             }
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
             Text(
-                text = item.name,
+                text = id.movio.domain.TitleNameCleaner.clean(item.name).name,
                 style = MovioType.Display,
                 color = MovioColors.TextPrimary,
                 maxLines = 2,
@@ -117,7 +117,7 @@ fun BackdropHero(
             val meta = listOfNotNull(
                 item.year?.toString(),
                 kindLabel(item.kind).ifEmpty { null },
-                item.quality,
+                item.quality ?: id.movio.domain.TitleNameCleaner.clean(item.name).quality,
                 item.providerName,
             ).joinToString(" · ")
             if (meta.isNotEmpty()) {

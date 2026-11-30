@@ -1,0 +1,109 @@
+package id.movio.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TitleNameCleanerTest {
+
+    @Test
+    fun `kasus nyata temurun token resolusi di ekor dibuang jadi lencana`() {
+        val cleaned = TitleNameCleaner.clean("Temurun (2024) 1080p")
+        assertEquals("Temurun (2024)", cleaned.name)
+        assertEquals("1080p", cleaned.quality)
+    }
+
+    @Test
+    fun `token bertumpuk di ekor dibuang semua lencana dari yang terluar`() {
+        val cleaned = TitleNameCleaner.clean("Film Hebat 720p WEB-DL")
+        assertEquals("Film Hebat", cleaned.name)
+        assertEquals("WEB-DL", cleaned.quality)
+    }
+
+    @Test
+    fun `grup kurung ekor berisi kualitas saja dibuang`() {
+        val cleaned = TitleNameCleaner.clean("Judul Film [1080p]")
+        assertEquals("Judul Film", cleaned.name)
+        assertEquals("1080p", cleaned.quality)
+    }
+
+    @Test
+    fun `grup kurung tahun saja dipertahankan`() {
+        val cleaned = TitleNameCleaner.clean("Kimi no Na wa (2016)")
+        assertEquals("Kimi no Na wa (2016)", cleaned.name)
+        assertNull(cleaned.quality)
+    }
+
+    @Test
+    fun `judul sah mengandung angka tidak berubah`() {
+        assertEquals("Apollo 13", TitleNameCleaner.clean("Apollo 13").name)
+        assertEquals("Studio 666", TitleNameCleaner.clean("Studio 666").name)
+        assertEquals("9 Songs", TitleNameCleaner.clean("9 Songs").name)
+    }
+
+    @Test
+    fun `token kualitas di tengah judul tidak disentuh`() {
+        val cleaned = TitleNameCleaner.clean("Anak HD Hebat")
+        assertEquals("Anak HD Hebat", cleaned.name)
+        assertNull(cleaned.quality)
+    }
+
+    @Test
+    fun `token cam di ekor menjadi lencana CAM`() {
+        val cleaned = TitleNameCleaner.clean("Film Baru CAM")
+        assertEquals("Film Baru", cleaned.name)
+        assertEquals("CAM", cleaned.quality)
+    }
+
+    @Test
+    fun `token 4k di ekor menjadi lencana 4K`() {
+        val cleaned = TitleNameCleaner.clean("Dokumenter Alam 4K")
+        assertEquals("Dokumenter Alam", cleaned.name)
+        assertEquals("4K", cleaned.quality)
+    }
+
+    @Test
+    fun `nama yang seluruhnya token kualitas tampil apa adanya`() {
+        val cleaned = TitleNameCleaner.clean("1080p")
+        assertEquals("1080p", cleaned.name)
+        assertNull(cleaned.quality)
+    }
+
+    @Test
+    fun `nama bersih tanpa token tidak berubah`() {
+        val cleaned = TitleNameCleaner.clean("  Hercules 1997  ")
+        assertEquals("Hercules 1997", cleaned.name)
+        assertNull(cleaned.quality)
+    }
+}
+
+class LanguageNamesTest {
+
+    @Test
+    fun `kode und menjadi tidak diketahui bukan kode mentah`() {
+        assertEquals("Tidak diketahui", LanguageNames.displayName("und"))
+        assertEquals("Tidak diketahui", LanguageNames.displayName("UND"))
+        assertEquals("Tidak diketahui", LanguageNames.displayName(null))
+        assertEquals("Tidak diketahui", LanguageNames.displayName(""))
+    }
+
+    @Test
+    fun `kode iso dikenal menjadi nama indonesia`() {
+        assertEquals("Jepang", LanguageNames.displayName("jpn"))
+        assertEquals("Inggris", LanguageNames.displayName("eng"))
+        assertEquals("Indonesia", LanguageNames.displayName("id"))
+        assertEquals("Korea", LanguageNames.displayName("kor"))
+    }
+
+    @Test
+    fun `nama bebas dari provider dipetakan juga`() {
+        assertEquals("Indonesia", LanguageNames.displayName("Indonesian"))
+        assertEquals("Inggris", LanguageNames.displayName("English"))
+    }
+
+    @Test
+    fun `kode asing yang tidak dikenal tidak tampil mentah`() {
+        val name = LanguageNames.displayName("xyz")
+        assertEquals("Tidak diketahui", name)
+    }
+}

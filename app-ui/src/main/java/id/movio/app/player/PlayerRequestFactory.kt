@@ -27,7 +27,7 @@ object PlayerRequestFactory {
     ): PlayerRequest {
         val epIndex = detail.episodes.indexOfFirst { it.data == data }
         return PlayerRequest(
-            title = detail.name,
+            title = id.movio.domain.TitleNameCleaner.clean(detail.name).name,
             providerId = providerId,
             providerName = providerName,
             data = data,

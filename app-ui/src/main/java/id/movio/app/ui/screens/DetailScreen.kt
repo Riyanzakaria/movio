@@ -53,7 +53,6 @@ import id.movio.app.ui.components.AlertIcon
 import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PosterImage
-import id.movio.app.ui.components.PosterMachineView
 import id.movio.app.ui.components.kindLabel
 import id.movio.app.ui.components.languageLabel
 import id.movio.app.ui.theme.MovioColors
@@ -61,7 +60,6 @@ import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.EpisodeNormalizer
-import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.SubtitleState
 import id.movio.domain.TitleDetailData
@@ -188,21 +186,20 @@ fun DetailScreen(
             val detail = s.detail
             val playData = selectedData
             val selectedIndex = detail.episodes.indexOfFirst { it.data == playData }
-            val play: () -> Unit = {
-                if (playData != null) {
-                    onPlay(
-                        PlayerRequestFactory.build(
-                            detail = detail,
-                            providerId = source.first,
-                            providerName = s.providerName,
-                            data = playData,
-                            siblings = s.siblings,
-                            posterUrl = posterUrl,
-                            detailUrl = source.second,
-                        ),
-                    )
-                }
+            val playWith: (String) -> Unit = { data ->
+                onPlay(
+                    PlayerRequestFactory.build(
+                        detail = detail,
+                        providerId = source.first,
+                        providerName = s.providerName,
+                        data = data,
+                        siblings = s.siblings,
+                        posterUrl = posterUrl,
+                        detailUrl = source.second,
+                    ),
+                )
             }
+            val play: () -> Unit = { if (playData != null) playWith(playData) }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
@@ -221,7 +218,7 @@ fun DetailScreen(
                     Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
                         Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                         Text(
-                            text = detail.name,
+                            text = id.movio.domain.TitleNameCleaner.clean(detail.name).name,
                             style = MovioType.Display,
                             color = MovioColors.TextPrimary,
                             maxLines = 3,
@@ -362,7 +359,7 @@ fun DetailScreen(
                             )
                             Spacer(modifier = Modifier.height(MovioSpacing.Xs))
                             Text(
-                                text = "Ketuk episode untuk memilihnya — keterangan subtitle mengikuti pilihan, lalu ketuk Putar.",
+                                text = "Ketuk episode untuk langsung memutarnya.",
                                 style = MovioType.Caption,
                                 color = MovioColors.TextSecondary,
                             )
@@ -375,7 +372,11 @@ fun DetailScreen(
                             episode = ep,
                             index = index,
                             selected = ep.data == selectedData,
-                            onClick = { selectedData = ep.data },
+                            seriesPosterUrl = posterUrl,
+                            onClick = {
+                                selectedData = ep.data
+                                playWith(ep.data)
+                            },
                         )
                         if (index < detail.episodes.lastIndex) {
                             HorizontalDivider(
@@ -507,9 +508,15 @@ private fun SourceCard(sibling: SourceTitle, active: Boolean, onClick: () -> Uni
 }
 
 /**
- * Baris episode: gambar Poster Mesin 16:9 selebar 104dp, label nomor koral,
- * judul pendek hasil [EpisodeNormalizer] maks 1 baris, lencana "Sub" bila
- * episode itu ber-subtitle Indonesia.
+ * Baris episode: sampul 16:9 selebar 104dp, label nomor koral, judul
+ * pendek hasil [EpisodeNormalizer] maks 1 baris, lencana "Sub" bila
+ * episode itu ber-subtitle Indonesia. Ketuk baris = putar langsung.
+ *
+ * Data episode dari provider tidak membawa gambarnya sendiri, jadi
+ * sampul baris memakai poster serinya (dipotong memenuhi bingkai 16:9);
+ * Poster Mesin hanya tampil bila seri pun tidak bergambar — ia adalah
+ * lapisan bawah PosterImage, bukan gambar utama yang sama untuk semua
+ * episode.
  */
 @Composable
 private fun EpisodeRow(
@@ -517,6 +524,7 @@ private fun EpisodeRow(
     episode: id.movio.domain.EpisodeData,
     index: Int,
     selected: Boolean,
+    seriesPosterUrl: String?,
     onClick: () -> Unit,
 ) {
     val display = EpisodeNormalizer.display(
@@ -533,16 +541,15 @@ private fun EpisodeRow(
             .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PosterMachineView(
-            spec = PosterMachine.spec(
-                episode.name?.takeIf { it.isNotBlank() } ?: detail.name,
-                PosterMachine.DEFAULT_GENRE,
-                detail.year ?: 0,
-            ),
+        PosterImage(
+            title = detail.name,
+            posterUrl = seriesPosterUrl,
+            year = detail.year,
             modifier = Modifier
                 .width(104.dp)
                 .aspectRatio(16f / 9f),
-            showText = false,
+            showMachineText = false,
+            forceCrop = true,
         )
         Spacer(modifier = Modifier.width(MovioSpacing.Md))
         Column(modifier = Modifier.weight(1f)) {

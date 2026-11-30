@@ -307,6 +307,11 @@ private fun HomeContent(
             )
         }
         itemsIndexed(rails) { railIndex, rail ->
+            // Bentuk kartu mengikuti isi rel: begitu satu gambar rel ini
+            // terbukti lanskap (cuplikan episode/video), seluruh rel
+            // beralih ke kartu lanskap 16:9 — gambar memenuhi bingkai,
+            // bukan pita tipis mengambang di kartu potret.
+            var landscapeRail by remember(rail.providerId, rail.section) { mutableStateOf(false) }
             Column(modifier = Modifier.padding(top = MovioSpacing.Xxl)) {
                 Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
                     Text(
@@ -334,8 +339,12 @@ private fun HomeContent(
                             item = item,
                             onClick = { onOpenTitle(item) },
                             modifier = Modifier
-                                .width(124.dp)
+                                .width(if (landscapeRail) 216.dp else 124.dp)
                                 .movioEntrance(index),
+                            landscape = landscapeRail,
+                            onPosterRatio = { ratio ->
+                                if (ratio > 1.15f && !landscapeRail) landscapeRail = true
+                            },
                         )
                     }
                 }

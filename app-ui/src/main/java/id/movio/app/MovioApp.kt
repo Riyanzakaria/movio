@@ -84,6 +84,13 @@ fun MovioApp() {
     }
 
     fun goTo(route: String) {
+        if (route == Destination.Beranda.route) {
+            // Ikon Beranda selalu membawa pulang ke akar Beranda. Layar
+            // yang menumpuk di atasnya (Detail, Pengaturan) dibuang —
+            // tanpa ini, restoreState memulihkan Detail lama dan ketuk
+            // Beranda terasa tidak berefek.
+            if (navController.popBackStack(Destination.Beranda.route, false)) return
+        }
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
