@@ -56,6 +56,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.AppSettings
+import id.movio.app.data.CatalogReadiness
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.HomeOutcome
@@ -89,6 +90,7 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilter
 import id.movio.domain.CatalogFilterState
 import id.movio.domain.GroupedTitle
+import id.movio.domain.LoadDeadlines
 import id.movio.domain.HomeRailData
 import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
@@ -164,10 +166,18 @@ fun BerandaScreen(
     LaunchedEffect(loadKey) {
         ui = HomeUi.Loading
         ui = try {
-            val repo = CatalogRuntime.repository(context)
-            val outcome = repo.loadHome()
+            val outcome = CatalogReadiness.load(
+                context = context,
+                deadlineMs = LoadDeadlines.forHome(),
+                resultNotReady = {
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                },
+            ) {
+                CatalogRuntime.repository(context).loadHome()
+            }
             val languages = try {
-                repo.providersInfo().map { it.lang }.filter { it.isNotEmpty() }.distinct()
+                CatalogRuntime.repository(context).providersInfo()
+                    .map { it.lang }.filter { it.isNotEmpty() }.distinct()
             } catch (e: Exception) {
                 emptyList()
             }
@@ -187,10 +197,12 @@ fun BerandaScreen(
     }
 
     // Runtime yang dipulihkan (di latar, atau saat aplikasi di depan oleh
-    // penjaga berkala) memuat ulang katalog bila layar ini sedang gagal,
-    // kosong, atau masih memuat — muatan yang sedang berjalan saat runtime
-    // rusak tidak bisa dipercaya hasilnya, jadi dimulai ulang dari
-    // keadaan runtime yang sudah pulih. Katalog yang sehat tidak berkedip.
+    // penjaga berkala) memuat ulang katalog bila layar ini sedang gagal
+    // atau kosong. Keadaan memuat TIDAK dimuat ulang dari sini: muatan yang
+    // sedang berjalan sudah menunggu kesiapan runtime lewat gerbangnya
+    // sendiri, dan memulai ulangnya dari tick hanya akan mengulang jendela
+    // tunggu dari nol — pada runtime yang dicegah naik, layar gagal yang
+    // jujur tidak akan pernah tiba. Katalog yang sehat tidak berkedip.
     val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
     LaunchedEffect(recoveredTick) {
         if (recoveredTick == 0) return@LaunchedEffect
@@ -198,7 +210,7 @@ fun BerandaScreen(
         val needsReload = when (s) {
             is HomeUi.Failed -> true
             is HomeUi.Ready -> s.outcome.noProviders || s.outcome.rails.isEmpty()
-            HomeUi.Loading -> true
+            HomeUi.Loading -> false
         }
         if (needsReload) loadKey++
     }
@@ -494,7 +506,17 @@ fun CariScreen(
 
     LaunchedEffect(Unit) {
         firstRail = try {
-            CatalogRuntime.repository(context).loadHome().rails.firstOrNull()
+            CatalogReadiness.load(
+                context = context,
+                deadlineMs = LoadDeadlines.forHome(),
+                resultNotReady = {
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                },
+            ) {
+                CatalogRuntime.repository(context).loadHome()
+            }.rails.firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }
@@ -509,10 +531,18 @@ fun CariScreen(
         ui = SearchUi.Loading
         delay(600)
         ui = try {
-            val repo = CatalogRuntime.repository(context)
-            val outcome = repo.searchAll(q)
+            val outcome = CatalogReadiness.load(
+                context = context,
+                deadlineMs = LoadDeadlines.forSearch(),
+                resultNotReady = {
+                    CatalogReadiness.searchResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                },
+            ) {
+                CatalogRuntime.repository(context).searchAll(q)
+            }
             languages = try {
-                repo.providersInfo().map { it.lang }.filter { it.isNotEmpty() }.distinct()
+                CatalogRuntime.repository(context).providersInfo()
+                    .map { it.lang }.filter { it.isNotEmpty() }.distinct()
             } catch (e: Exception) {
                 emptyList()
             }

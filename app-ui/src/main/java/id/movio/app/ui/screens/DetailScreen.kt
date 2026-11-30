@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.movio.app.data.CatalogReadiness
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.CompanionCallException
 import id.movio.app.data.SubtitleProbe
@@ -60,6 +61,7 @@ import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.EpisodeNormalizer
+import id.movio.domain.LoadDeadlines
 import id.movio.domain.SourceTitle
 import id.movio.domain.SubtitleState
 import id.movio.domain.TitleDetailData
@@ -111,8 +113,13 @@ fun DetailScreen(
         probe = ProbeUi.Idle
         selectedData = null
         ui = try {
+            val detail = CatalogReadiness.load(
+                context = context,
+                deadlineMs = LoadDeadlines.forDetail(),
+            ) {
+                CatalogRuntime.repository(context).loadDetail(source.first, source.second)
+            }
             val repo = CatalogRuntime.repository(context)
-            val detail = repo.loadDetail(source.first, source.second)
             val siblings = repo.siblingsOf(source.first, source.second)
             val providerName = siblings.firstOrNull { it.providerId == source.first }?.providerName
                 ?: repo.providersInfo().firstOrNull { it.id == source.first }?.name

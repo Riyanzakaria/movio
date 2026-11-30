@@ -234,7 +234,19 @@ class CompanionService : Service() {
                 // penangan selamanya; batas ini di atas anggaran dispatch
                 // terpanjang (loadLinks 120 detik).
                 sock.soTimeout = 130_000
-                Thread { handle(sock) }.start()
+                // Klien boleh memutus sambungan kapan pun — misalnya muatan
+                // dibatalkan saat dispatch masih berjalan — dan penulisan
+                // respons ke soket yang sudah mati melempar pengecualian.
+                // Itu kejadian biasa pada sambungan yang ditinggalkan, bukan
+                // alasan membunuh seluruh proses: tangkap di batas utas,
+                // catat, dan biarkan server tetap hidup.
+                Thread {
+                    try {
+                        handle(sock)
+                    } catch (e: Exception) {
+                        Log.w("Companion", "penangan sambungan berakhir: ${e.javaClass.simpleName}: ${e.message}")
+                    }
+                }.start()
             }
         }
     }

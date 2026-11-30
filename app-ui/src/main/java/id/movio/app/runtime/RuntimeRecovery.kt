@@ -89,6 +89,35 @@ object RuntimeRecovery {
     @Volatile
     var seedTrigger: ((Context) -> Unit)? = null
 
+    /** Apakah varian ini punya pengisi registri yang bisa mengisi keadaan kosong. */
+    val hasSeedFiller: Boolean
+        get() = seedTrigger != null
+
+    /**
+     * Menunggu runtime benar-benar siap dipakai katalog: server menjawab
+     * tersambung dan, pada varian berpengisi registri, registri sudah berisi.
+     * Selama menunggu, pemulihan diminta berkala lewat jalur yang sama
+     * dengan pemicu lain. Mengembalikan false hanya bila batas waktu habis.
+     */
+    suspend fun awaitReady(context: Context, timeoutMs: Long): Boolean {
+        val app = context.applicationContext
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        var lastRecoveryRequest = 0L
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now > deadline) return false
+            val state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(app) }
+            if (runtimeReady(state, hasSeedFiller)) return true
+            if (now - lastRecoveryRequest >= 3_000L) {
+                requestRecovery(app)
+                lastRecoveryRequest = now
+            }
+            val remaining = deadline - android.os.SystemClock.elapsedRealtime()
+            if (remaining <= 0L) return false
+            delay(minOf(500L, remaining))
+        }
+    }
+
     /**
      * Token runtime adalah milik bersama aplikasi dan layanannya: acak per
      * pemasangan, disimpan privat, dan build debug boleh menimpanya lewat
@@ -167,3 +196,11 @@ fun foregroundWatchNeedsRecovery(state: RuntimeState, seedAvailable: Boolean): B
         is RuntimeState.Connected -> seedAvailable && state.providerNames.isEmpty()
         RuntimeState.Loading -> false
     }
+
+/**
+ * Kesiapan katalog memakai definisi yang sama di semua layar: tersambung
+ * saja belum cukup pada varian berpengisi registri, karena katalog yang
+ * dibaca dari registri kosong akan tampil sebagai keadaan kosong palsu.
+ */
+fun runtimeReady(state: RuntimeState, seedAvailable: Boolean): Boolean =
+    state is RuntimeState.Connected && (!seedAvailable || state.providerNames.isNotEmpty())
