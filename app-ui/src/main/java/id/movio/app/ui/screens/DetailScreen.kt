@@ -119,7 +119,12 @@ fun DetailScreen(
                 ?: source.first
             selectedData = detail.dataUrl ?: detail.episodes.firstOrNull()?.data
             DetailUi.Loaded(detail, providerName, siblings)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            // Sama seperti Beranda: kegagalan muatan memicu pemulihan
+            // runtime, bukan hanya menampilkan keadaan gagal.
+            id.movio.app.runtime.RuntimeRecovery.requestRecovery(context)
             DetailUi.Failed(
                 reason = UserFacingError.message(e, "Detail belum bisa dimuat."),
                 empty = (e as? CompanionCallException)?.code == "EMPTY_DETAIL",
@@ -132,6 +137,8 @@ fun DetailScreen(
         probe = ProbeUi.Probing
         probe = try {
             ProbeUi.Done(CatalogRuntime.repository(context).probeSubtitles(source.first, data))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             ProbeUi.Done(SubtitleProbe(SubtitleState.Unknown, linkCount = 0, failed = true))
         }

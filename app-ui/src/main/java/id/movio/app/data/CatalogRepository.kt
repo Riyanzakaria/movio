@@ -8,6 +8,7 @@ import id.movio.domain.EpisodeData
 import id.movio.domain.GroupedTitle
 import id.movio.domain.LinkOrdering
 import id.movio.domain.HomeRailData
+import id.movio.domain.LoadDeadlines
 import id.movio.domain.ResolvedStreams
 import id.movio.domain.SourceTitle
 import id.movio.domain.StreamLink
@@ -19,10 +20,12 @@ import id.movio.domain.TitleGrouper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 /** Kegagalan satu provider — katalog tetap jalan dari provider lain. */
@@ -60,7 +63,25 @@ class CatalogRepository(private val client: HttpCompanionClient) {
     private val resolveCache = mutableMapOf<String, ResolvedStreams>()
     private val warmScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    suspend fun loadHome(): HomeOutcome = withContext(Dispatchers.IO) {
+    /**
+     * Muatan katalog dibatasi total oleh [LoadDeadlines]: tumpukan timeout
+     * per panggilan di bawahnya bisa menjumlah sampai menit, dan pengguna
+     * tidak boleh berhenti di keadaan memuat selama itu. Melewati batas =
+     * kegagalan berkalimat manusia, bukan muatan yang menggantung.
+     */
+    private suspend fun <T> bounded(deadlineMs: Long, block: suspend () -> T): T =
+        try {
+            withTimeout(deadlineMs) { block() }
+        } catch (e: TimeoutCancellationException) {
+            throw CompanionCallException(
+                "LOAD_TIMEOUT",
+                "Sumber terlalu lama menjawab. Coba lagi sebentar lagi.",
+            )
+        }
+
+    suspend fun loadHome(): HomeOutcome = bounded(LoadDeadlines.forHome()) { loadHomeInner() }
+
+    private suspend fun loadHomeInner(): HomeOutcome = withContext(Dispatchers.IO) {
         val providers = client.providersInfo()
         if (providers.isEmpty()) return@withContext HomeOutcome(emptyList(), emptyList(), noProviders = true)
         val failures = mutableListOf<ProviderFailure>()
@@ -82,7 +103,10 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         HomeOutcome(rails, failures, noProviders = false)
     }
 
-    suspend fun searchAll(query: String): SearchOutcome = withContext(Dispatchers.IO) {
+    suspend fun searchAll(query: String): SearchOutcome =
+        bounded(LoadDeadlines.forSearch()) { searchAllInner(query) }
+
+    private suspend fun searchAllInner(query: String): SearchOutcome = withContext(Dispatchers.IO) {
         val providers = client.providersInfo()
         if (providers.isEmpty()) return@withContext SearchOutcome(emptyList(), emptyList(), noProviders = true)
         val failures = mutableListOf<ProviderFailure>()
@@ -105,7 +129,10 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         SearchOutcome(groups, failures, noProviders = false)
     }
 
-    suspend fun loadDetail(providerId: String, url: String): TitleDetailData = withContext(Dispatchers.IO) {
+    suspend fun loadDetail(providerId: String, url: String): TitleDetailData =
+        bounded(LoadDeadlines.forDetail()) { loadDetailInner(providerId, url) }
+
+    private suspend fun loadDetailInner(providerId: String, url: String): TitleDetailData = withContext(Dispatchers.IO) {
         val body = client.callJson(providerId, "load", mapOf("url" to url))
         val d = body.optJSONObject("detail")
             ?: throw CompanionCallException("EMPTY_DETAIL", "Sumber tidak mengembalikan detail judul ini.")
@@ -267,14 +294,23 @@ class CatalogRepository(private val client: HttpCompanionClient) {
 /** Pemegang repositori tunggal aplikasi, dibangun dari token runtime tersimpan. */
 object CatalogRuntime {
     @Volatile private var repo: CatalogRepository? = null
+    @Volatile private var repoToken: String? = null
 
     fun repository(context: Context): CatalogRepository {
-        repo?.let { return it }
         val token = context.getSharedPreferences(RuntimePrefs.FILE, Context.MODE_PRIVATE)
             .getString(RuntimePrefs.KEY_TOKEN, null)
             ?: throw CompanionNotConnectedException("Token runtime belum dibuat.")
-        val created = CatalogRepository(HttpCompanionClient(token))
-        repo = created
-        return created
+        // Token adalah milik bersama yang bisa berubah di tengah sesi
+        // (layanan runtime lahir kembali dan menyelesaikan token baru).
+        // Klien yang dibangun dari token lama akan ditolak terus, jadi
+        // repositori dibangun ulang setiap token tersimpan berubah.
+        repo?.let { if (repoToken == token) return it }
+        synchronized(this) {
+            repo?.let { if (repoToken == token) return it }
+            val created = CatalogRepository(HttpCompanionClient(token))
+            repo = created
+            repoToken = token
+            return created
+        }
     }
 }

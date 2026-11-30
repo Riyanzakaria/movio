@@ -93,6 +93,7 @@ import id.movio.domain.HomeRailData
 import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -171,14 +172,25 @@ fun BerandaScreen(
                 emptyList()
             }
             HomeUi.Ready(outcome, languages)
+        } catch (e: CancellationException) {
+            // Pembatalan (layar ditinggalkan, muatan dimulai ulang oleh
+            // pemulihan) bukan kegagalan — jangan pernah jadi keadaan
+            // gagal di layar.
+            throw e
         } catch (e: Exception) {
+            // Kegagalan muatan adalah kabar kesehatan runtime juga: minta
+            // penjaga memulihkan, supaya layar ini bisa sembuh sendiri
+            // lewat recoveredTick tanpa menunggu ketukan pengguna.
+            RuntimeRecovery.requestRecovery(context)
             HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
         }
     }
 
-    // Runtime yang dipulihkan di latar (mis. sesudah proses pembantunya
-    // dibunuh sistem) memuat ulang katalog hanya bila layar ini memang
-    // sedang gagal atau kosong — katalog yang sehat tidak berkedip.
+    // Runtime yang dipulihkan (di latar, atau saat aplikasi di depan oleh
+    // penjaga berkala) memuat ulang katalog bila layar ini sedang gagal,
+    // kosong, atau masih memuat — muatan yang sedang berjalan saat runtime
+    // rusak tidak bisa dipercaya hasilnya, jadi dimulai ulang dari
+    // keadaan runtime yang sudah pulih. Katalog yang sehat tidak berkedip.
     val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
     LaunchedEffect(recoveredTick) {
         if (recoveredTick == 0) return@LaunchedEffect
@@ -186,7 +198,7 @@ fun BerandaScreen(
         val needsReload = when (s) {
             is HomeUi.Failed -> true
             is HomeUi.Ready -> s.outcome.noProviders || s.outcome.rails.isEmpty()
-            HomeUi.Loading -> false
+            HomeUi.Loading -> true
         }
         if (needsReload) loadKey++
     }
@@ -508,7 +520,10 @@ fun CariScreen(
             AppSettings.addSearchHistory(context, q)
             history = AppSettings.searchHistory(context)
             SearchUi.Ready(outcome)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            RuntimeRecovery.requestRecovery(context)
             SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
         }
     }

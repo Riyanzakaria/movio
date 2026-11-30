@@ -216,7 +216,24 @@ class CompanionService : Service() {
         ServerSocket(17890, 50, InetAddress.getByName("127.0.0.1")).use { server ->
             Log.i("Companion", "HTTP lokal di 127.0.0.1:17890")
             while (running) {
-                val sock = try { server.accept() } catch (e: Exception) { break }
+                val sock = try {
+                    server.accept()
+                } catch (e: Exception) {
+                    // Satu pengecualian accept tidak boleh membunuh server
+                    // selamanya sementara proses utama tetap hidup — itu
+                    // jalur "runtime tidak tersambung" yang tidak punya
+                    // jalan pulih dari dalam aplikasi. Berhenti hanya bila
+                    // memang sedang dimatikan; selain itu catat dan
+                    // lanjutkan mendengarkan.
+                    if (!running || server.isClosed) break
+                    Log.w("Companion", "accept() gagal, server tetap mendengarkan: ${e.message}")
+                    Thread.sleep(200)
+                    continue
+                }
+                // Klien yang terhubung lalu diam tidak boleh menahan utas
+                // penangan selamanya; batas ini di atas anggaran dispatch
+                // terpanjang (loadLinks 120 detik).
+                sock.soTimeout = 130_000
                 Thread { handle(sock) }.start()
             }
         }

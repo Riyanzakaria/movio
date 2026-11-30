@@ -5,11 +5,14 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import id.streamingmodular.companion.CompanionService
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,6 +34,16 @@ import kotlinx.coroutines.withContext
  * ulang. Hasilnya diterbitkan lewat [recoveredTick] hanya bila keadaan
  * benar-benar berubah, supaya layar yang sedang sehat tidak berkedip
  * memuat ulang pada setiap kembali biasa.
+ *
+ * Pemicu itu saja terbukti tidak cukup: runtime juga bisa memburuk saat
+ * aplikasi sedang aktif di depan — proses pembantu mati di tengah sesi
+ * tanpa satu pun momen buka/kembali/Coba-lagi terjadi, dan tidak ada yang
+ * memulihkan sampai pengguna menutup paksa aplikasi. Karena itu [ensure]
+ * kini juga dipicu oleh dua jalur lain: kegagalan muatan katalog lewat
+ * [requestRecovery], dan pemeriksaan kesehatan berkala selama aplikasi
+ * berada di depan lewat [foregroundWatch]. Kematian proses memang tidak
+ * bisa dicegah di Android; yang dirancang di sini adalah aplikasi yang
+ * selalu menyadarinya dan membangun ulang keadaannya sendiri.
  */
 object RuntimeRecovery {
     private val _recoveredTick = MutableStateFlow(0)
@@ -39,6 +52,34 @@ object RuntimeRecovery {
     val recoveredTick: StateFlow<Int> = _recoveredTick.asStateFlow()
 
     private val gate = Mutex()
+
+    /** Ruang lingkup pemulihan yang dipicu dari kegagalan muatan. */
+    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Meminta pemulihan dari jalur mana pun yang baru saja gagal memakai
+     * runtime (muatan katalog, pencarian, detail). Tidak memblokir pemanggil;
+     * [ensure] sendiri mengantre lewat gerbang yang sama, jadi permintaan
+     * yang datang bersamaan tidak menumpuk menjadi pemeriksaan ganda yang
+     * berebut.
+     */
+    fun requestRecovery(context: Context) {
+        val app = context.applicationContext
+        recoveryScope.launch { ensure(app) }
+    }
+
+    /**
+     * Satu putaran pemeriksaan kesehatan saat aplikasi di depan. Murah
+     * bila sehat (satu pembacaan status); memicu [ensure] hanya bila
+     * keputusan [foregroundWatchNeedsRecovery] menyatakan keadaan rusak.
+     */
+    suspend fun foregroundWatch(context: Context) {
+        val app = context.applicationContext
+        val state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(app) }
+        if (foregroundWatchNeedsRecovery(state, seedTrigger != null)) {
+            ensure(app)
+        }
+    }
 
     /**
      * Pengisi registri varian bangku uji, dipasang oleh MainActivity lewat
@@ -112,3 +153,17 @@ object RuntimeRecovery {
         recovered
     }
 }
+
+/**
+ * Keputusan pemeriksaan berkala di depan, dipisah sebagai fungsi murni
+ * supaya bisa diuji tanpa perangkat: runtime yang tidak tersambung selalu
+ * perlu dipulihkan; registri kosong hanya keadaan rusak bila ada pengisi
+ * registri (varian bangku uji) — pada varian biasa, kosong adalah keadaan
+ * sah "belum ada provider" dan tidak boleh memicu pemulihan berulang.
+ */
+fun foregroundWatchNeedsRecovery(state: RuntimeState, seedAvailable: Boolean): Boolean =
+    when (state) {
+        is RuntimeState.Unreachable -> true
+        is RuntimeState.Connected -> seedAvailable && state.providerNames.isEmpty()
+        RuntimeState.Loading -> false
+    }

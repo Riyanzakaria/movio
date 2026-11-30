@@ -7,11 +7,14 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import id.movio.app.player.FixturePlayRequest
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.ui.theme.MovioTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -20,6 +23,19 @@ class MainActivity : ComponentActivity() {
         RuntimeRecovery.startRuntimeService(this, intent)
         installSeedTriggerIfPresent()
         lifecycleScope.launch { RuntimeRecovery.ensure(applicationContext) }
+        // Kesehatan runtime juga dijaga SELAMA aplikasi di depan: proses
+        // pembantu bisa mati di tengah sesi tanpa momen buka/kembali apa
+        // pun, dan tanpa penjaga ini kerusakannya menetap sampai aplikasi
+        // ditutup paksa. Pemeriksaan berkala ini murah bila sehat dan
+        // berhenti sendiri saat aplikasi meninggalkan depan.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(20_000)
+                    RuntimeRecovery.foregroundWatch(applicationContext)
+                }
+            }
+        }
         readFixtureExtra()
         setContent {
             MovioTheme {

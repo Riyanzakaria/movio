@@ -70,7 +70,10 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
         callJson(providerId.value, method, args).toString()
 
     fun providersInfo(): List<ProviderInfo> {
-        val body = request("GET", CompanionEndpoints.PATH_PROVIDERS, null)
+        // Daftar provider dijawab runtime dari panggilan daftar internal
+        // yang anggarannya 20 detik; batas baca 30 detik memberi margin
+        // tanpa mewarisi bawaan 70 detik yang menumpuk di atas muatan.
+        val body = request("GET", CompanionEndpoints.PATH_PROVIDERS, null, readTimeoutMs = 30_000)
         val arr = body.optJSONArray("providers") ?: return emptyList()
         val out = mutableListOf<ProviderInfo>()
         for (i in 0 until arr.length()) {
