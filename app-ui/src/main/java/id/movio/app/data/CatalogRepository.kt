@@ -5,6 +5,7 @@ import id.movio.app.player.StreamHttp
 import id.movio.app.runtime.RuntimePrefs
 import id.movio.companionclient.CompanionNotConnectedException
 import id.movio.domain.EpisodeData
+import id.movio.domain.EpisodePageCollapser
 import id.movio.domain.GroupedTitle
 import id.movio.domain.LinkOrdering
 import id.movio.domain.HomeRailData
@@ -124,7 +125,10 @@ class CatalogRepository(private val client: HttpCompanionClient) {
                 }
             }.awaitAll().forEach { items += it }
         }
-        val groups = TitleGrouper.group(items)
+        // Halaman episode dari provider yang menjawab pencarian dengan
+        // episode lepas dilipat dulu menjadi satu kartu seri per
+        // provider, supaya kisi hasil tidak kebanjiran kartu episode.
+        val groups = TitleGrouper.group(EpisodePageCollapser.collapse(items))
         lastSearchGroups = groups
         SearchOutcome(groups, failures, noProviders = false)
     }
