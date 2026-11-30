@@ -21,8 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,18 +63,33 @@ fun kindLabel(kind: TitleKind): String = when (kind) {
 /** Batas rasio sadar aspek: gambar lebih lebar dari ini dianggap lanskap. */
 private const val LANDSCAPE_RATIO = 1.15f
 
+/** Jumlah percobaan muat satu sampul sebelum menyerah ke Poster Mesin. */
+private const val POSTER_MAX_ATTEMPTS = 3
+
+/** Jeda antar percobaan muat sampul (mili detik), naik bertingkat. */
+private val POSTER_RETRY_DELAYS_MS = longArrayOf(2_000L, 5_000L)
+
 /**
  * Poster judul: gambar dari sumbernya (Coil, crossfade, cache cakram Coil)
  * di atas Poster Mesin yang selalu menjadi lapisan bawah/placeholder, jadi
  * poster yang hilang atau gagal dimuat tidak pernah meninggalkan kotak
  * kosong.
  *
- * Aturan gambar per slot: slot potret memakai Crop untuk gambar potret;
- * gambar lanskap yang jatuh ke slot potret dirender utuh (Fit) di atas
- * Poster Mesin tanpa teks — keadaan sementara yang dihindari rel Beranda
- * dengan beralih ke kartu lanskap begitu rasio isinya diketahui lewat
- * [onRatioKnown]. Slot yang memang lanskap (kartu lanskap, sampul
- * episode) memakai [forceCrop] supaya gambar selalu memenuhi bingkai.
+ * Keadaan muat dibuat jujur. Selama gambar masih di jalan — termasuk
+ * selama percobaan ulang — Poster Mesin tampil TANPA teks judulnya,
+ * supaya satu rel yang sedang memuat tidak terbaca sebagai rel yang
+ * memang tidak punya sampul. Teks Poster Mesin hanya muncul bila
+ * sampul sungguh menyerah: URL kosong, atau semua percobaan gagal.
+ * Percobaan ulang itu perlu karena sebagian host sampul lambat saat
+ * dingin (rantai alih + transkode), dan kegagalan sesaat tidak boleh
+ * menjadi wajah permanen satu judul selama sesi.
+ *
+ * Gambar yang berhasil selalu memenuhi bingkai (Crop). Rel Beranda
+ * menghindari potongan gambar lanskap dengan beralih ke kartu lanskap
+ * begitu rasio isi diketahui lewat [onRatioKnown]; di kisi tetap
+ * (hasil Cari, Koleksi), gambar lanskap terpotong tengah — terbaca
+ * sebagai pilihan bingkai, bukan kerusakan. [forceCrop] dipertahankan
+ * untuk kompatibilitas pemanggil lama; perilakunya kini bawaan.
  * [showMachineText] mematikan teks bawaan Poster Mesin untuk slot yang
  * sudah membawa teksnya sendiri (hero, backdrop, thumbnail mini-player).
  */
@@ -84,15 +103,25 @@ fun PosterImage(
     forceCrop: Boolean = false,
     onRatioKnown: ((Float) -> Unit)? = null,
 ) {
+    var attempt by remember(posterUrl) { mutableIntStateOf(0) }
+    var retryPending by remember(posterUrl) { mutableStateOf(false) }
+    var gaveUp by remember(posterUrl) { mutableStateOf(false) }
+    LaunchedEffect(retryPending) {
+        if (retryPending) {
+            kotlinx.coroutines.delay(POSTER_RETRY_DELAYS_MS[attempt.coerceIn(0, POSTER_RETRY_DELAYS_MS.lastIndex)])
+            retryPending = false
+            attempt++
+        }
+    }
     Box(modifier = modifier.clip(RoundedCornerShape(MovioRadius.Poster))) {
         PosterMachineView(
             spec = PosterMachine.spec(title, PosterMachine.DEFAULT_GENRE, year ?: 0),
             modifier = Modifier.fillMaxSize(),
-            showText = showMachineText,
+            showText = showMachineText && (posterUrl == null || gaveUp),
         )
-        if (posterUrl != null) {
+        if (posterUrl != null && !gaveUp) {
             val context = LocalContext.current
-            val request = remember(posterUrl) {
+            val request = remember(posterUrl, attempt) {
                 ImageRequest.Builder(context)
                     .data(posterUrl)
                     .crossfade(true)
@@ -102,8 +131,16 @@ fun PosterImage(
                 model = request,
                 contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
-                loading = { /* Poster Mesin di bawah sudah menjadi placeholder. */ },
-                error = { /* Gagal muat: Poster Mesin tetap tampil, tanpa kotak kosong. */ },
+                loading = { /* Poster Mesin tanpa teks di bawah menjadi placeholder. */ },
+                error = {
+                    // Gagal sesaat bukan vonis akhir: jadwalkan percobaan
+                    // berikutnya; menyerah hanya sesudah percobaan terakhir.
+                    if (attempt < POSTER_MAX_ATTEMPTS - 1) {
+                        retryPending = true
+                    } else {
+                        gaveUp = true
+                    }
+                },
                 success = {
                     val size = painter.intrinsicSize
                     val ratio = if (size.width > 0f && size.height > 0f &&
@@ -114,24 +151,10 @@ fun PosterImage(
                         0f
                     }
                     if (ratio > 0f) onRatioKnown?.invoke(ratio)
-                    if (ratio > LANDSCAPE_RATIO && !forceCrop) {
-                        // Gambar lanskap tampil utuh di tengah slot; pita atas
-                        // dan bawahnya diisi Poster Mesin TANPA teks, supaya
-                        // teks mesin tidak bertabrakan dengan gambar asli.
-                        PosterMachineView(
-                            spec = PosterMachine.spec(title, PosterMachine.DEFAULT_GENRE, year ?: 0),
-                            modifier = Modifier.fillMaxSize(),
-                            showText = false,
-                        )
-                    }
                     Image(
                         painter = painter,
                         contentDescription = title,
-                        contentScale = if (ratio > LANDSCAPE_RATIO && !forceCrop) {
-                            ContentScale.Fit
-                        } else {
-                            ContentScale.Crop
-                        },
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
@@ -233,6 +256,7 @@ fun TitleCard(
         val meta = listOfNotNull(
             item.year?.toString(),
             kindLabel(item.kind).ifEmpty { null },
+            cleaned.language,
             badge,
         ).joinToString(" · ")
         if (meta.isNotEmpty()) {
@@ -313,6 +337,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
         val meta = listOfNotNull(
             item.year?.toString(),
             kindLabel(item.kind).ifEmpty { null },
+            cleaned.language,
             badge,
         ).joinToString(" · ")
         if (meta.isNotEmpty()) {

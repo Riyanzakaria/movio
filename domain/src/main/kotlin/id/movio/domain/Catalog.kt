@@ -45,7 +45,11 @@ data class GroupedTitle(
 object TitleGrouper {
 
     fun normalizeTitle(name: String): String =
-        name.lowercase()
+        // Bersihkan dulu lewat pembersih nama yang sama dengan yang
+        // menggambar judul: tanpa itu, seri yang sama dari dua provider
+        // gagal satu kelompok hanya karena ekornya berbeda ("Subtitle
+        // Indonesia" vs "Sub Indo" vs "[ Indonesia]").
+        TitleNameCleaner.clean(name).name.lowercase()
             .filter { it.isLetterOrDigit() || it.isWhitespace() }
             .split(Regex("\\s+"))
             .filter { it.isNotEmpty() }

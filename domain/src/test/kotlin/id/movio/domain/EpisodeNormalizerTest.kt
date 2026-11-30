@@ -81,4 +81,40 @@ class EpisodeNormalizerTest {
         assertEquals(1, out.number)
         assertEquals("Prolog", out.title)
     }
+
+    @Test
+    fun `entri batch rentang menjadi keterangan hingga bukan sisa nama seri`() {
+        // Nama nyata dari load() Boruto di Otakudesu; nama seri di
+        // halaman detail hanya "Boruto".
+        val out = EpisodeNormalizer.display(
+            "Boruto",
+            ep("Boruto: Naruto Next Generations Sub Indo : Episode 1 – 25 (Part 1)"),
+        )
+        assertEquals(1, out.number)
+        assertEquals("hingga 25 (Part 1)", out.title)
+        assertTrue(out.indonesianSub)
+    }
+
+    @Test
+    fun `nama seri panjang tertinggal dari episode biasa dibuang`() {
+        val out = EpisodeNormalizer.display(
+            "Boruto",
+            ep("Boruto: Naruto Next Generations Episode 292 Subtitle Indonesia"),
+        )
+        assertEquals(292, out.number)
+        assertEquals("", out.title)
+        assertTrue(out.indonesianSub)
+    }
+
+    @Test
+    fun `entri batch tanpa nomor menghasilkan judul kosong`() {
+        val out = EpisodeNormalizer.display(
+            "Boruto",
+            ep("Boruto: Naruto Next Generations [BATCH] Subtitle Indonesia"),
+            fallbackNumber = 300,
+        )
+        assertEquals(300, out.number)
+        assertEquals("", out.title)
+        assertTrue(out.indonesianSub)
+    }
 }

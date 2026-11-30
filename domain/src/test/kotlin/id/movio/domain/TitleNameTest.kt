@@ -75,6 +75,41 @@ class TitleNameCleanerTest {
         assertEquals("Hercules 1997", cleaned.name)
         assertNull(cleaned.quality)
     }
+
+    @Test
+    fun `grup kurung bahasa di ekor dibuang jadi bahasa tahun dipertahankan`() {
+        val cleaned = TitleNameCleaner.clean("Scooby-Doo! and the Curse of the 13th Ghost (2019) [ Indonesia]")
+        assertEquals("Scooby-Doo! and the Curse of the 13th Ghost (2019)", cleaned.name)
+        assertEquals("Indonesia", cleaned.language)
+        assertNull(cleaned.quality)
+    }
+
+    @Test
+    fun `ekor subtitle indonesia dibuang dari nama seri`() {
+        val cleaned = TitleNameCleaner.clean("Boruto: Naruto Next Generations Subtitle Indonesia")
+        assertEquals("Boruto: Naruto Next Generations", cleaned.name)
+        assertEquals("Indonesia", cleaned.language)
+    }
+
+    @Test
+    fun `ekor sub indo dibuang dari nama seri`() {
+        val cleaned = TitleNameCleaner.clean("Doumo, Suki na Hito ni Horegusuri wo Irai sareta Majo desu. Sub Indo")
+        assertEquals("Doumo, Suki na Hito ni Horegusuri wo Irai sareta Majo desu.", cleaned.name)
+        assertEquals("Indonesia", cleaned.language)
+    }
+
+    @Test
+    fun `grup kurung kosong di ekor dibuang`() {
+        val cleaned = TitleNameCleaner.clean("Ultraman Teo - Episode 18 []")
+        assertEquals("Ultraman Teo - Episode 18", cleaned.name)
+    }
+
+    @Test
+    fun `kata bahasa di tengah judul tidak disentuh`() {
+        val cleaned = TitleNameCleaner.clean("Indonesia Raya The Movie")
+        assertEquals("Indonesia Raya The Movie", cleaned.name)
+        assertNull(cleaned.language)
+    }
 }
 
 class LanguageNamesTest {
