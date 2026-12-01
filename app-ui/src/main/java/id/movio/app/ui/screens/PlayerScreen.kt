@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -43,10 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -100,7 +104,6 @@ private const val TAG_START = "MovioStart"
 private const val TAG_PLAYER = "MovioPlayer"
 
 private sealed interface PlayPhase {
-    data object Preview : PlayPhase
     data object Resolving : PlayPhase
     data object Playing : PlayPhase
     data class Blocked(val message: String) : PlayPhase
@@ -164,7 +167,7 @@ fun PlayerScreen(onBack: () -> Unit) {
     }
 
     val title = request?.title ?: fixture!!.title
-    var phase by remember { mutableStateOf<PlayPhase>(PlayPhase.Preview) }
+    var phase by remember { mutableStateOf<PlayPhase>(PlayPhase.Resolving) }
     var providerId by remember { mutableStateOf(request?.providerId ?: "") }
     var providerName by remember { mutableStateOf(request?.providerName ?: "Fixture lokal") }
     var currentData by remember { mutableStateOf(request?.data ?: "") }
@@ -181,6 +184,7 @@ fun PlayerScreen(onBack: () -> Unit) {
     var slowSource by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var bufferedMs by remember { mutableLongStateOf(0L) }
     var ended by remember { mutableStateOf(false) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     var firstFrameTick by remember { mutableLongStateOf(0L) }
@@ -504,6 +508,7 @@ fun PlayerScreen(onBack: () -> Unit) {
         engine.triedSources = mutableSetOf(providerId)
         ended = false
         countdown = null
+        if (!AppSettings.playerCoachSeen(context)) coachVisible = true
         if (fixture != null) {
             val link = StreamLink(name = "Fixture", source = "Fixture lokal", url = fixture.url)
             engine.candidates = listOf(link)
@@ -514,6 +519,17 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
         engine.sourceName = providerName
         resolveAndPlay(providerId, currentData, effectiveResumeMs)
+    }
+
+    // Masuk pemutar = langsung memutar: resolusi berjalan di dalam
+    // pemutar, bukan di layar pemberhentian terpisah. Penjaga satu kali
+    // supaya komposisi ulang tidak memicu resolusi kedua.
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!started) {
+            started = true
+            beginPlayback()
+        }
     }
 
     engine.onFirstFrame = {
@@ -609,6 +625,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             while (true) {
                 positionMs = player.currentPosition.coerceAtLeast(0)
                 durationMs = player.duration.coerceAtLeast(0)
+                bufferedMs = player.bufferedPosition.coerceAtLeast(0)
                 if (ticks % 10 == 0) savePosition()
                 ticks++
                 delay(500)
@@ -660,7 +677,9 @@ fun PlayerScreen(onBack: () -> Unit) {
         if (bmp != null) ambient = ambientFromBitmap(bmp)
     }
 
-    val fullscreen = phase == PlayPhase.Resolving || phase == PlayPhase.Playing
+    // Seluruh keberadaan layar ini adalah "di dalam pemutar": menyiapkan,
+    // memutar, terhalang, dan gagal semuanya mendatar layar penuh.
+    val fullscreen = true
     DisposableEffect(fullscreen) {
         val window = activity?.window
         val originalOrientation = activity?.requestedOrientation
@@ -745,56 +764,43 @@ fun PlayerScreen(onBack: () -> Unit) {
     }
 
     when (phase) {
-        PlayPhase.Preview, PlayPhase.Resolving -> {
-            PlayerPreview(
+        PlayPhase.Resolving -> {
+            PreparingSurface(
                 title = title,
-                episodeLabel = request?.episodeLabel,
-                sourceName = providerName,
+                episodeLabel = request?.episodeLabel ?: episodeIndex.takeIf { it >= 0 }?.let { "Episode ${it + 1}" },
                 posterUrl = request?.posterUrl,
-                resumeMs = effectiveResumeMs,
-                resolving = phase == PlayPhase.Resolving,
-                onPlay = {
-                    if (!AppSettings.playerCoachSeen(context)) coachVisible = true
-                    beginPlayback()
-                },
+                year = request?.year,
                 onBack = onBack,
             )
         }
         is PlayPhase.Blocked -> {
-            InfoState(
+            PlayerMessageSurface(
+                title = title,
+                episodeLabel = request?.episodeLabel,
+                posterUrl = request?.posterUrl,
+                year = request?.year,
                 headline = "Belum bisa diputar",
                 body = (phase as PlayPhase.Blocked).message,
                 onBack = onBack,
             )
         }
         is PlayPhase.Failed -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(MovioSpacing.ScreenPadding),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = "Putar gagal", style = MovioType.Headline, color = MovioColors.TextPrimary)
-                Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                Text(text = (phase as PlayPhase.Failed).reason, style = MovioType.Body, color = MovioColors.TextSecondary)
-                Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-                Button(
-                    onClick = { beginPlayback() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
-                ) { Text(text = "Coba lagi", style = MovioType.Label) }
-                if ((request?.siblings?.size ?: 0) > 1) {
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    Button(
-                        onClick = { sheet = PlayerSheet.Source },
-                        colors = ButtonDefaults.buttonColors(containerColor = MovioColors.SurfaceRaised, contentColor = MovioColors.TextPrimary),
-                    ) { Text(text = "Ganti sumber", style = MovioType.Label) }
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                TextButton(onClick = onBack) {
-                    Text(text = "Kembali ke Detail", style = MovioType.Label, color = MovioColors.TextSecondary)
-                }
-            }
+            PlayerMessageSurface(
+                title = title,
+                episodeLabel = request?.episodeLabel ?: episodeIndex.takeIf { it >= 0 }?.let { "Episode ${it + 1}" },
+                posterUrl = request?.posterUrl,
+                year = request?.year,
+                headline = "Putar gagal",
+                body = (phase as PlayPhase.Failed).reason,
+                onBack = onBack,
+                backLabel = "Kembali ke Detail",
+                onRetry = { beginPlayback() },
+                onSwitchSource = if ((request?.siblings?.size ?: 0) > 1) {
+                    { sheet = PlayerSheet.Source }
+                } else {
+                    null
+                },
+            )
         }
         PlayPhase.Playing -> {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -809,6 +815,7 @@ fun PlayerScreen(onBack: () -> Unit) {
                         slowSource = slowSource,
                         positionMs = positionMs,
                         durationMs = durationMs,
+                        bufferedMs = bufferedMs,
                         controlsVisible = controlsVisible,
                         locked = locked,
                         hud = null,
@@ -855,7 +862,7 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
     }
 
-    if (sheet != null && phase != PlayPhase.Preview) {
+    if (sheet != null) {
         PlayerSheets(
             sheet = sheet!!,
             candidates = engine.candidates,
@@ -909,19 +916,52 @@ fun PlayerScreen(onBack: () -> Unit) {
     }
 }
 
+/**
+ * Latar bersama keadaan-keadaan pemutar sebelum/sesudah putar: sampul
+ * judul memenuhi bingkai di belakang scrim gradien, tombol kembali di
+ * kiri atas selalu aktif. Memakai pola latar yang sama dengan hero
+ * Beranda dan backdrop Detail (PosterImage + gradasi ke warna latar).
+ */
 @Composable
-private fun PlayerPreview(
+private fun PlayerBackdrop(
     title: String,
-    episodeLabel: String?,
-    sourceName: String,
     posterUrl: String?,
-    resumeMs: Long,
-    resolving: Boolean,
-    onPlay: () -> Unit,
+    year: Int?,
     onBack: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        TextButton(onClick = onBack) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MovioColors.Bg),
+    ) {
+        PosterImage(
+            title = title,
+            posterUrl = posterUrl,
+            year = year,
+            showMachineText = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MovioColors.Bg.copy(alpha = 0.45f),
+                            MovioColors.Bg.copy(alpha = 0.78f),
+                            MovioColors.Bg.copy(alpha = 0.94f),
+                        ),
+                    ),
+                ),
+        )
+        content()
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(MovioSpacing.Sm),
+        ) {
             Icon(
                 imageVector = ChevronLeftIcon,
                 contentDescription = null,
@@ -931,74 +971,127 @@ private fun PlayerPreview(
             Spacer(modifier = Modifier.width(MovioSpacing.Xs))
             Text(text = "Kembali", style = MovioType.Label, color = MovioColors.TextPrimary)
         }
+    }
+}
+
+/**
+ * Keadaan menyiapkan di dalam pemutar: resolusi tautan sedang berjalan.
+ * Yang ditampilkan adalah judul yang akan diputar — bukan layar tunggu
+ * kosong — dengan penanda menyiapkan yang wajar.
+ */
+@Composable
+private fun PreparingSurface(
+    title: String,
+    episodeLabel: String?,
+    posterUrl: String?,
+    year: Int?,
+    onBack: () -> Unit,
+) {
+    PlayerBackdrop(title = title, posterUrl = posterUrl, year = year, onBack = onBack) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(MovioSpacing.ScreenPadding),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PosterImage(
-                title = title,
-                posterUrl = posterUrl,
-                year = null,
-                modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .height(260.dp),
+            Text(
+                text = title,
+                style = MovioType.Title,
+                color = MovioColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-            Text(text = title, style = MovioType.Title, color = MovioColors.TextPrimary)
             if (episodeLabel != null) {
                 Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                Text(text = episodeLabel, style = MovioType.Body, color = MovioColors.TextSecondary)
-            }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-            Text(text = "Sumber: $sourceName", style = MovioType.Caption, color = MovioColors.TextSecondary)
-            if (resumeMs > 0) {
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
                 Text(
-                    text = "Dilanjutkan dari ${formatTime(resumeMs)}",
-                    style = MovioType.Caption,
-                    color = MovioColors.Accent,
+                    text = episodeLabel,
+                    style = MovioType.Body,
+                    color = MovioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-            Button(
-                onClick = onPlay,
-                enabled = !resolving,
-                colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp),
-            ) {
-                Text(text = if (resolving) "Menyiapkan…" else "Putar", style = MovioType.Label)
-            }
-            Spacer(modifier = Modifier.height(MovioSpacing.Md))
-            Text(
-                text = "Pemutaran tampil layar penuh mendatar.",
-                style = MovioType.Caption,
-                color = MovioColors.TextSecondary,
-            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+            CircularProgressIndicator(color = MovioColors.Accent)
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(text = "Menyiapkan…", style = MovioType.Label, color = MovioColors.TextPrimary)
         }
     }
 }
 
+/**
+ * Keadaan pesan di dalam pemutar (terhalang / gagal): kalimat manusia,
+ * jalan keluar yang benar-benar ada. Coba lagi menjalankan resolusi
+ * ulang penuh dari awal, bukan memutar ulang tautan yang sudah mati.
+ */
 @Composable
-private fun InfoState(headline: String, body: String, onBack: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(MovioSpacing.ScreenPadding),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(text = headline, style = MovioType.Headline, color = MovioColors.TextPrimary)
-        Spacer(modifier = Modifier.height(MovioSpacing.Md))
-        Text(text = body, style = MovioType.Body, color = MovioColors.TextSecondary)
-        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
-        Button(
-            onClick = onBack,
-            colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
-        ) { Text(text = "Kembali", style = MovioType.Label) }
+private fun PlayerMessageSurface(
+    title: String,
+    episodeLabel: String?,
+    posterUrl: String?,
+    year: Int?,
+    headline: String,
+    body: String,
+    onBack: () -> Unit,
+    backLabel: String = "Kembali",
+    onRetry: (() -> Unit)? = null,
+    onSwitchSource: (() -> Unit)? = null,
+) {
+    PlayerBackdrop(title = title, posterUrl = posterUrl, year = year, onBack = onBack) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(MovioSpacing.ScreenPadding),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = headline, style = MovioType.Headline, color = MovioColors.TextPrimary)
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(
+                text = title,
+                style = MovioType.Label,
+                color = MovioColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            if (episodeLabel != null) {
+                Text(
+                    text = episodeLabel,
+                    style = MovioType.Caption,
+                    color = MovioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            Text(
+                text = body,
+                style = MovioType.Body,
+                color = MovioColors.TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+            if (onRetry != null) {
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = MovioColors.Accent, contentColor = MovioColors.OnAccent),
+                ) { Text(text = "Coba lagi", style = MovioType.Label) }
+            }
+            if (onSwitchSource != null) {
+                Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                Button(
+                    onClick = onSwitchSource,
+                    colors = ButtonDefaults.buttonColors(containerColor = MovioColors.SurfaceRaised, contentColor = MovioColors.TextPrimary),
+                ) { Text(text = "Ganti sumber", style = MovioType.Label) }
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+            TextButton(onClick = onBack) {
+                Text(text = backLabel, style = MovioType.Label, color = MovioColors.TextSecondary)
+            }
+        }
     }
 }
 

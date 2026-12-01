@@ -7,7 +7,9 @@ import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,8 +33,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
@@ -63,6 +69,7 @@ import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.SeekMath
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,6 +90,8 @@ data class PlayerUiState(
     val slowSource: Boolean,
     val positionMs: Long,
     val durationMs: Long,
+    /** Posisi yang sudah ter-buffer, untuk rel penanda di bilah seek. */
+    val bufferedMs: Long,
     val controlsVisible: Boolean,
     val locked: Boolean,
     val hud: HudInfo?,
@@ -110,6 +119,9 @@ interface PlayerActions {
 }
 
 private const val EDGE_GUARD_DP = 24f
+
+/** Tinggi zona kendali bawah — subtitle diangkat sejauh ini saat kontrol tampil. */
+private const val SUBTITLE_LIFT_DP = 136f
 
 /**
  * Permukaan putar: video Media3 + lapisan gesture + kontrol.
@@ -156,6 +168,7 @@ fun PlayerSurface(
             .fillMaxSize()
             .background(state.ambient),
     ) {
+        var playerView by remember { mutableStateOf<PlayerView?>(null) }
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
@@ -169,10 +182,24 @@ fun PlayerSurface(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    playerView = this
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        // Zona subtitle dilindungi: selama kontrol tampil, SubtitleView
+        // diangkat setinggi zona kendali bawah (label waktu + seek + baris
+        // kendali + bantalan) supaya teks tidak pernah tertutup kontrol.
+        // Saat kontrol sembunyi atau layar terkunci, kembali ke dasar.
+        LaunchedEffect(state.controlsVisible, state.locked) {
+            val lift = if (state.controlsVisible && !state.locked) {
+                with(density) { SUBTITLE_LIFT_DP.dp.toPx().toInt() }
+            } else {
+                0
+            }
+            playerView?.subtitleView?.setPadding(0, 0, 0, lift)
+        }
 
         if (!state.locked && gesturesEnabled) {
             Box(
@@ -260,14 +287,32 @@ fun PlayerSurface(
         }
 
         hud?.let { info ->
-            // Di atas titik tengah: titik tengah persis ditempati tombol
-            // jeda/putar besar saat kontrol tampil, pil di sana tertutup.
-            HudPill(
-                info = info,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(y = (-112).dp),
-            )
+            when (info.kind) {
+                HudKind.Brightness, HudKind.Volume -> {
+                    // Di atas titik tengah: titik tengah persis ditempati tombol
+                    // jeda/putar besar saat kontrol tampil, pil di sana tertutup.
+                    HudPill(
+                        info = info,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .offset(y = (-112).dp),
+                    )
+                }
+                // Umpan balik ketuk dua kali hidup di sisi yang diketuk,
+                // sesaat saja — bukan teks yang tinggal di layar.
+                HudKind.SeekBack -> SeekFeedback(
+                    info = info,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 56.dp),
+                )
+                HudKind.SeekForward -> SeekFeedback(
+                    info = info,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 56.dp),
+                )
+            }
         }
 
         if (state.slowSource && !state.locked) {
@@ -351,6 +396,42 @@ private fun HudPill(info: HudInfo, modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.height(MovioSpacing.Xs))
             Text(text = info.label, style = MovioType.Caption, color = MovioColors.TextSecondary)
+        }
+    }
+}
+
+/**
+ * Umpan balik ketuk dua kali: lingkaran cahaya membesar dan memudar di
+ * sisi yang diketuk, ikon lompat + label detik di tengahnya. Muncul
+ * sesaat lalu hilang bersama HudInfo-nya (±1,2 detik).
+ */
+@Composable
+private fun SeekFeedback(info: HudInfo, modifier: Modifier = Modifier) {
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(info) {
+        anim.snapTo(0f)
+        anim.animateTo(1f, tween(durationMillis = 550))
+    }
+    val p = anim.value
+    Box(
+        modifier = modifier.size(128.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size((72 + 48 * p).dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.20f * (1f - p))),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = if (info.kind == HudKind.SeekBack) PrevIcon else NextIcon,
+                contentDescription = null,
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(36.dp),
+            )
+            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+            Text(text = info.label, style = MovioType.Label, color = MovioColors.TextPrimary)
         }
     }
 }
@@ -454,199 +535,334 @@ private fun ControlsOverlay(
     hasNext: Boolean,
 ) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.back() }) {
-                Icon(
-                    imageVector = ChevronLeftIcon,
-                    contentDescription = "Kembali",
-                    tint = MovioColors.TextPrimary,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = state.title,
-                    style = MovioType.Label,
-                    color = MovioColors.TextPrimary,
-                    maxLines = 1,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.episodeLabel != null) {
-                        Text(
-                            text = state.episodeLabel,
-                            style = MovioType.Caption,
-                            color = MovioColors.TextSecondary,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-                    }
-                    // Chip sumber menampilkan nama sumber saja, tanpa angka tambahan.
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(MovioRadius.Chip))
-                            .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f))
-                            .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
-                    ) {
+    val positionFraction = SeekMath.fraction(state.positionMs, state.durationMs)
+    val bufferedFraction = SeekMath.fraction(state.bufferedMs, state.durationMs)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Scrim gradien hanya di zona kontrol: atas untuk bar judul,
+        // bawah untuk seek + baris kendali. Tengah dibiarkan bersih.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(104.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(176.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Md),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.back() }) {
+                    Icon(
+                        imageVector = ChevronLeftIcon,
+                        contentDescription = "Kembali",
+                        tint = MovioColors.TextPrimary,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.title,
+                        style = MovioType.Label,
+                        color = MovioColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.episodeLabel != null) {
+                            Text(
+                                text = state.episodeLabel,
+                                style = MovioType.Caption,
+                                color = MovioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+                        }
+                        // Sumber = keterangan senyap di baris yang sama,
+                        // bukan pil: tidak ada permukaan kedua yang bisa
+                        // menabrak teks episode.
                         Text(
                             text = state.sourceName,
                             style = MovioType.Caption,
-                            color = MovioColors.TextPrimary,
+                            color = MovioColors.TextSecondary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
 
-        // Klaster tengah: petunjuk ketuk dua kali mengapit lingkaran koral
-        // putar/jeda; episode sebelumnya/berikutnya tombol ikon kecil di luarnya.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { actions.prevEpisode() }, enabled = hasPrev) {
-                Icon(
-                    imageVector = PrevIcon,
-                    contentDescription = "Episode sebelumnya",
-                    tint = if (hasPrev) MovioColors.TextPrimary else MovioColors.TextDisabled,
-                )
-            }
-            Spacer(modifier = Modifier.width(MovioSpacing.Md))
-            Text(
-                text = "−10 dtk · ketuk dua kali",
-                style = MovioType.Caption,
-                color = MovioColors.TextSecondary,
-            )
-            Spacer(modifier = Modifier.width(MovioSpacing.Md))
-            IconButton(
-                onClick = { actions.togglePlay() },
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(MovioColors.Accent),
+            // Transport tengah: hanya tiga tombol. Petunjuk gerakan tidak
+            // tinggal di layar — ketuk dua kali membalas dengan umpan
+            // balik sesaat di sisinya.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (state.isPlaying) PauseIcon else PlayIcon,
-                    contentDescription = if (state.isPlaying) "Jeda" else "Putar",
-                    tint = MovioColors.OnAccent,
-                    modifier = Modifier.size(32.dp),
-                )
+                IconButton(onClick = { actions.prevEpisode() }, enabled = hasPrev) {
+                    Icon(
+                        imageVector = PrevIcon,
+                        contentDescription = "Episode sebelumnya",
+                        tint = if (hasPrev) MovioColors.TextPrimary else MovioColors.TextDisabled,
+                    )
+                }
+                Spacer(modifier = Modifier.width(MovioSpacing.Xl))
+                IconButton(
+                    onClick = { actions.togglePlay() },
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(36.dp))
+                        .background(MovioColors.Accent),
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) PauseIcon else PlayIcon,
+                        contentDescription = if (state.isPlaying) "Jeda" else "Putar",
+                        tint = MovioColors.OnAccent,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(MovioSpacing.Xl))
+                IconButton(onClick = { actions.nextEpisode() }, enabled = hasNext) {
+                    Icon(
+                        imageVector = NextIcon,
+                        contentDescription = "Episode berikutnya",
+                        tint = if (hasNext) MovioColors.TextPrimary else MovioColors.TextDisabled,
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(MovioSpacing.Md))
-            Text(
-                text = "+10 dtk · ketuk dua kali",
-                style = MovioType.Caption,
-                color = MovioColors.TextSecondary,
-            )
-            Spacer(modifier = Modifier.width(MovioSpacing.Md))
-            IconButton(onClick = { actions.nextEpisode() }, enabled = hasNext) {
-                Icon(
-                    imageVector = NextIcon,
-                    contentDescription = "Episode berikutnya",
-                    tint = if (hasNext) MovioColors.TextPrimary else MovioColors.TextDisabled,
-                )
-            }
-        }
 
-        Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
 
-        // Bilah bawah: seekbar lebar penuh, waktu di bawah kedua ujungnya,
-        // lalu pil aksi di kanan bawah.
-        Slider(
-            value = scrubbing ?: if (state.durationMs > 0) {
-                (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-            } else {
-                0f
-            },
-            onValueChange = { scrubbing = it },
-            onValueChangeFinished = {
-                scrubbing?.let { actions.seekTo((it * state.durationMs).toLong()) }
-                scrubbing = null
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = SliderDefaults.colors(
-                thumbColor = MovioColors.Accent,
-                activeTrackColor = MovioColors.Accent,
-                inactiveTrackColor = MovioColors.SurfaceRaised,
-            ),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = formatTime((scrubbing?.times(state.durationMs.coerceAtLeast(0)))?.toLong() ?: state.positionMs),
-                style = MovioType.Caption,
-                color = MovioColors.TextPrimary,
-            )
-            Text(
-                text = formatTime(state.durationMs),
-                style = MovioType.Caption,
-                color = MovioColors.TextPrimary,
-            )
-        }
-        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PillButton(
-                label = if (state.qualityLabel.isNotBlank()) "Kualitas ${state.qualityLabel}" else "Kualitas",
-            ) { actions.openSheet(PlayerSheet.Quality) }
-            PillButton(label = "Audio & Subtitle") { actions.openSheet(PlayerSheet.AudioSubtitle) }
-            PillButton(label = "Kecepatan") { actions.openSheet(PlayerSheet.Speed) }
-            PillButton(label = "Kunci layar", icon = LockIcon) { actions.lock() }
-            IconButton(
-                onClick = { actions.pip() },
-                modifier = Modifier
-                    .padding(start = MovioSpacing.Sm)
-                    .clip(RoundedCornerShape(MovioRadius.Chip))
-                    .background(MovioColors.SurfaceRaised.copy(alpha = 0.85f)),
-            ) {
-                Icon(
-                    imageVector = PipIcon,
-                    contentDescription = "Gambar dalam gambar",
-                    tint = MovioColors.TextPrimary,
-                )
+            // Zona bawah: pratinjau waktu scrub melayang di atas seek;
+            // waktu kini — seek — durasi satu baris; baris kendali di
+            // bawahnya. Tinggi zona ini yang dipakai pengangkat subtitle.
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (scrubbing != null) {
+                    Text(
+                        text = formatTime(SeekMath.positionFor(scrubbing!!, state.durationMs)),
+                        style = MovioType.Headline,
+                        color = MovioColors.TextPrimary,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-52).dp)
+                            .clip(RoundedCornerShape(MovioRadius.Chip))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = MovioSpacing.Md, vertical = MovioSpacing.Xs),
+                    )
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatTime(
+                                scrubbing?.let { SeekMath.positionFor(it, state.durationMs) }
+                                    ?: state.positionMs,
+                            ),
+                            style = MovioType.Caption,
+                            color = MovioColors.TextPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+                        SeekBar(
+                            fraction = scrubbing ?: positionFraction,
+                            bufferedFraction = bufferedFraction,
+                            scrubbing = scrubbing != null,
+                            onScrubChange = { scrubbing = it },
+                            onScrubFinished = { value ->
+                                actions.seekTo(SeekMath.positionFor(value, state.durationMs))
+                                scrubbing = null
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+                        Text(
+                            text = formatTime(state.durationMs),
+                            style = MovioType.Caption,
+                            color = MovioColors.TextPrimary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ControlButton(
+                            label = if (state.qualityLabel.isNotBlank()) "Kualitas ${state.qualityLabel}" else "Kualitas",
+                            modifier = Modifier.weight(1f),
+                        ) { actions.openSheet(PlayerSheet.Quality) }
+                        ControlButton(
+                            label = "Audio & Subtitle",
+                            modifier = Modifier.weight(1f),
+                        ) { actions.openSheet(PlayerSheet.AudioSubtitle) }
+                        ControlButton(
+                            label = "Kecepatan",
+                            modifier = Modifier.weight(1f),
+                        ) { actions.openSheet(PlayerSheet.Speed) }
+                        ControlButton(
+                            label = "Kunci layar",
+                            icon = LockIcon,
+                            modifier = Modifier.weight(1f),
+                        ) { actions.lock() }
+                        ControlButton(
+                            label = "PiP",
+                            icon = PipIcon,
+                            description = "Gambar dalam gambar",
+                            modifier = Modifier.weight(1f),
+                        ) { actions.pip() }
+                    }
+                }
             }
         }
     }
 }
 
+/**
+ * Bilah seek gambar-sendiri: rel 4dp (6dp saat scrub), penanda buffer,
+ * rel aktif koral, thumb lingkaran yang berpusat tepat di rel. Komponen
+ * Slider bawaan Material3 digambar dengan rel aktif tebal bergaya pil
+ * yang tidak bisa dikendalikan dari tema — itulah batang raksasa di
+ * tangkapan HP riyan 1 Des; menggambar sendiri membuat bentuknya milik
+ * kita sepenuhnya. Sentuhan ditelan di sini supaya lapisan gesture di
+ * bawahnya tidak ikut menafsirkan ketukan pada bilah.
+ */
 @Composable
-private fun PillButton(
+private fun SeekBar(
+    fraction: Float,
+    bufferedFraction: Float,
+    scrubbing: Boolean,
+    onScrubChange: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .height(32.dp)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        var current = if (size.width > 0) {
+                            (down.position.x / size.width).coerceIn(0f, 1f)
+                        } else {
+                            fraction
+                        }
+                        onScrubChange(current)
+                        var up = false
+                        while (!up) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull()
+                            if (change == null) {
+                                up = true
+                            } else {
+                                change.consume()
+                                if (size.width > 0) {
+                                    current = (change.position.x / size.width).coerceIn(0f, 1f)
+                                    onScrubChange(current)
+                                }
+                                up = event.changes.none { it.pressed }
+                            }
+                        }
+                        onScrubFinished(current)
+                    }
+                }
+            },
+    ) {
+        val trackHeight = if (scrubbing) 6.dp.toPx() else 4.dp.toPx()
+        val trackY = size.height / 2f
+        val radius = trackHeight / 2f
+        // Rel dasar.
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = Offset(0f, trackY - radius),
+            size = Size(size.width, trackHeight),
+            cornerRadius = CornerRadius(radius, radius),
+        )
+        // Penanda buffer.
+        if (bufferedFraction > 0f) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.38f),
+                topLeft = Offset(0f, trackY - radius),
+                size = Size(size.width * bufferedFraction.coerceIn(0f, 1f), trackHeight),
+                cornerRadius = CornerRadius(radius, radius),
+            )
+        }
+        // Rel aktif.
+        val activeWidth = size.width * fraction.coerceIn(0f, 1f)
+        if (activeWidth > 0f) {
+            drawRoundRect(
+                color = MovioColors.Accent,
+                topLeft = Offset(0f, trackY - radius),
+                size = Size(activeWidth, trackHeight),
+                cornerRadius = CornerRadius(radius, radius),
+            )
+        }
+        // Thumb berpusat tepat di rel.
+        val thumbRadius = if (scrubbing) 9.dp.toPx() else 7.dp.toPx()
+        drawCircle(
+            color = MovioColors.Accent,
+            radius = thumbRadius,
+            center = Offset(activeWidth.coerceIn(thumbRadius, size.width - thumbRadius), trackY),
+        )
+    }
+}
+
+/**
+ * Kendali senyap baris bawah: ikon + label ringkas tanpa latar pil,
+ * lebar dibagi rata supaya tidak berdesakan di bingkai sempit.
+ */
+@Composable
+private fun ControlButton(
     label: String,
+    modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    description: String? = null,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MovioColors.SurfaceRaised.copy(alpha = 0.85f),
-            contentColor = MovioColors.TextPrimary,
-        ),
-        shape = RoundedCornerShape(MovioRadius.Chip),
-        modifier = Modifier.padding(start = MovioSpacing.Sm),
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(MovioRadius.Chip))
+            .clickable(onClick = onClick)
+            .padding(vertical = MovioSpacing.Sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = description ?: label,
                 tint = MovioColors.TextPrimary,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(MovioSpacing.Xs))
+            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
         }
-        Text(text = label, style = MovioType.Caption)
+        Text(
+            text = label,
+            style = MovioType.Caption,
+            color = MovioColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
