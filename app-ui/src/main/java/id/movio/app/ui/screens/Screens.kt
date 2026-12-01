@@ -1,7 +1,17 @@
 package id.movio.app.ui.screens
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +44,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -76,10 +87,12 @@ import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.FilterSheet
 import id.movio.app.ui.components.GroupedTitleCard
 import id.movio.app.ui.components.HistoryIcon
+import id.movio.app.ui.components.CollectionSkeleton
 import id.movio.app.ui.components.HomeSkeleton
 import id.movio.app.R
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.components.PosterSkeleton
+import id.movio.app.ui.components.ProviderSkeleton
 import id.movio.app.ui.components.RefreshIcon
 import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.components.TitleCard
@@ -87,7 +100,10 @@ import id.movio.app.ui.components.TuneIcon
 import id.movio.app.ui.components.kindLabel
 import id.movio.app.ui.components.languageLabel
 import id.movio.app.ui.components.movioEntrance
+import id.movio.app.ui.components.movioPressScale
+import id.movio.app.ui.components.movioReducedMotion
 import id.movio.app.ui.theme.MovioColors
+import id.movio.app.ui.theme.MovioMotion
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
@@ -176,6 +192,10 @@ fun BerandaScreen(
     val ui by TabStateStore.homeUiState
     var hardKey by remember { mutableIntStateOf(0) }
     var softKey by remember { mutableIntStateOf(0) }
+    // Penyegaran latar yang sedang berjalan di atas isi: ditandai supaya
+    // daftar bisa menampilkannya sebagai baris muat di dalam daftar,
+    // bukan mengganti isi yang sedang tampil.
+    var softRefreshing by remember { mutableStateOf(false) }
 
     // Rel Lanjutkan dibaca dari perpustakaan lokal: murah, tidak
     // menunggu katalog, dan segar setiap ada penulisan posisi baru.
@@ -192,6 +212,7 @@ fun BerandaScreen(
     // bertahan, dan pemulihan runtime tetap bisa menyembuhkan lewat tick.
     suspend fun performLoad(hard: Boolean) {
         if (hard) TabStateStore.homeUiState.value = HomeUi.Loading
+        if (!hard) softRefreshing = true
         try {
             val outcome = CatalogReadiness.load(
                 context = context,
@@ -225,6 +246,8 @@ fun BerandaScreen(
                 TabStateStore.homeUiState.value =
                     HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
             }
+        } finally {
+            if (!hard) softRefreshing = false
         }
     }
 
@@ -376,6 +399,7 @@ fun BerandaScreen(
                                 onRetry = retryLoad,
                                 continueRows = continueRows,
                                 onContinueClick = onContinueClick,
+                                refreshing = softRefreshing,
                             )
                         }
                     }
@@ -384,6 +408,9 @@ fun BerandaScreen(
         }
     }
 }
+
+/** Bentuk kartu satu rel Beranda: poster 2:3 atau lanskap 16:9. */
+private enum class RailShape { Poster, Landscape }
 
 @Composable
 private fun HomeContent(
@@ -397,6 +424,7 @@ private fun HomeContent(
     onRetry: () -> Unit,
     continueRows: List<HistoryRow> = emptyList(),
     onContinueClick: (HistoryRow) -> Unit = {},
+    refreshing: Boolean = false,
 ) {
     val hero = rails.first().items.first()
     LazyColumn(
@@ -404,6 +432,30 @@ private fun HomeContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
     ) {
+        if (refreshing) {
+            // Baris muat di dalam daftar: penyegaran latar terlihat tanpa
+            // mengosongkan isi yang sedang tampil.
+            item {
+                Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                    LinearProgressIndicator(
+                        color = MovioColors.Accent,
+                        trackColor = MovioColors.Line,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    Text(
+                        text = "Menyegarkan katalog…",
+                        style = MovioType.CaptionMicro,
+                        color = MovioColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                }
+            }
+        }
         item {
             BackdropHero(
                 item = hero,
@@ -429,6 +481,9 @@ private fun HomeContent(
             // beralih ke kartu lanskap 16:9 — gambar memenuhi bingkai,
             // bukan pita tipis mengambang di kartu potret.
             var landscapeRail by remember(rail.providerId, rail.section) { mutableStateOf(false) }
+            // Taksonomi rel: Poster (2:3) sampai ada gambar rel yang
+            // terbukti lanskap, lalu seluruh rel menjadi Landscape (16:9).
+            val railShape = if (landscapeRail) RailShape.Landscape else RailShape.Poster
             Column(modifier = Modifier.padding(top = MovioSpacing.Xxl)) {
                 Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
                     Text(
@@ -457,9 +512,9 @@ private fun HomeContent(
                             item = item,
                             onClick = { onOpenTitle(item) },
                             modifier = Modifier
-                                .width(if (landscapeRail) 216.dp else 124.dp)
+                                .width(if (railShape == RailShape.Landscape) 216.dp else 124.dp)
                                 .movioEntrance(index),
-                            landscape = landscapeRail,
+                            landscape = railShape == RailShape.Landscape,
                             onPosterRatio = { ratio ->
                                 if (ratio > 1.15f && !landscapeRail) landscapeRail = true
                             },
@@ -687,6 +742,11 @@ fun CariScreen(
     var history by remember { mutableStateOf(AppSettings.searchHistory(context)) }
     var firstRail by TabStateStore.searchFirstRailState
     val searchKey = TabStateStore.searchKeyState.value
+    // Pencarian lanjutan di atas hasil yang sudah tampil: hasil lama
+    // bertahan, jalannya pencarian dan kegagalannya menjadi baris di
+    // dalam daftar — bukan layar pengganti.
+    var searchingMore by remember { mutableStateOf(false) }
+    var searchInlineError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         if (firstRail != null) return@LaunchedEffect
@@ -727,7 +787,13 @@ fun CariScreen(
         ) {
             return@LaunchedEffect
         }
-        ui = SearchUi.Loading
+        val hadResults = ui is SearchUi.Ready
+        searchInlineError = null
+        if (hadResults) {
+            searchingMore = true
+        } else {
+            ui = SearchUi.Loading
+        }
         delay(600)
         ui = try {
             val outcome = CatalogReadiness.load(
@@ -752,11 +818,20 @@ fun CariScreen(
             TabStateStore.servedSearchKey = searchKey
             SearchUi.Ready(outcome)
         } catch (e: CancellationException) {
+            searchingMore = false
             throw e
         } catch (e: Exception) {
             RuntimeRecovery.requestRecovery(context)
-            SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
+            if (hadResults) {
+                // Hasil lama tetap tampil; kegagalan pencarian baru
+                // menjadi baris galat di dalam daftar.
+                searchInlineError = UserFacingError.message(e, "Pencarian belum bisa berjalan.")
+                ui
+            } else {
+                SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
+            }
         }
+        searchingMore = false
     }
 
     // Ketuk ulang tab Cari yang sedang aktif: naik ke atas pada daftar
@@ -864,6 +939,52 @@ fun CariScreen(
                             )
                         } else {
                             Column(modifier = Modifier.fillMaxSize()) {
+                                if (searchingMore) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding),
+                                    ) {
+                                        LinearProgressIndicator(
+                                            color = MovioColors.Accent,
+                                            trackColor = MovioColors.Line,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.dp),
+                                        )
+                                        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                                        Text(
+                                            text = "Mencari…",
+                                            style = MovioType.CaptionMicro,
+                                            color = MovioColors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                                    }
+                                }
+                                searchInlineError?.let { message ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = MovioSpacing.ScreenPadding),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = message,
+                                            style = MovioType.BodySmall,
+                                            color = MovioColors.TextSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { TabStateStore.searchKeyState.value += 1 }) {
+                                            Text(
+                                                text = "Coba lagi",
+                                                style = MovioType.Label,
+                                                color = MovioColors.Accent,
+                                            )
+                                        }
+                                    }
+                                }
                                 if (outcome.failures.isNotEmpty()) {
                                     Text(
                                         text = "Sebagian sumber tidak menjawab: " +
@@ -948,10 +1069,15 @@ private fun SearchIdleContent(
                 }
             }
             items(history) { entry ->
+                val rowInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPickHistory(entry) }
+                        .movioPressScale(rowInteraction)
+                        .clickable(
+                            interactionSource = rowInteraction,
+                            indication = LocalIndication.current,
+                        ) { onPickHistory(entry) }
                         .padding(vertical = MovioSpacing.Sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -992,10 +1118,15 @@ private fun SearchIdleContent(
                 Spacer(modifier = Modifier.height(MovioSpacing.Md))
             }
             itemsIndexed(firstRail.items.take(5)) { index, item ->
+                val rowInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .movioPressScale(rowInteraction)
+                        .clickable(
+                            interactionSource = rowInteraction,
+                            indication = LocalIndication.current,
+                        ) {
                             onOpenTitle(
                                 GroupedTitle(
                                     key = "${item.providerId}|${item.url}",
@@ -1146,11 +1277,7 @@ fun KoleksiScreen(
         }
         Box(modifier = Modifier.weight(1f)) {
             when {
-                !loaded -> Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
-                    PosterSkeleton(modifier = Modifier.fillMaxWidth())
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    PosterSkeleton(modifier = Modifier.fillMaxWidth())
-                }
+                !loaded -> CollectionSkeleton()
                 tab == 0 -> WatchlistTab(
                     entries = watchlist,
                     statuses = statuses,
@@ -1169,7 +1296,23 @@ fun KoleksiScreen(
                 )
             }
         }
-        undo?.let { current ->
+        val reduceMotion = movioReducedMotion()
+        AnimatedVisibility(
+            visible = undo != null,
+            enter = if (reduceMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(durationMillis = MovioMotion.MicroMs, easing = MovioMotion.EasingStandard)) +
+                    slideInVertically(tween(durationMillis = MovioMotion.MicroMs, easing = MovioMotion.EasingStandard)) { it / 2 }
+            },
+            exit = if (reduceMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(durationMillis = MovioMotion.MicroMs, easing = MovioMotion.EasingStandard)) +
+                    slideOutVertically(tween(durationMillis = MovioMotion.MicroMs, easing = MovioMotion.EasingStandard)) { it / 2 }
+            },
+        ) {
+            val current = undo ?: return@AnimatedVisibility
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1261,10 +1404,12 @@ private fun WatchlistRow(
     onOpenTitle: (DetailLaunchSnapshot) -> Unit,
     onRemove: (WatchlistEntry) -> Unit,
 ) {
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
+            .movioPressScale(rowInteraction)
+            .clickable(interactionSource = rowInteraction, indication = LocalIndication.current) {
                 onOpenTitle(
                     DetailLaunchSnapshot(
                         titleKey = entry.titleKey,
@@ -1401,10 +1546,12 @@ private fun HistoryRowView(
     onRemove: (HistoryRow) -> Unit,
 ) {
     val resumable = ResumePolicy.isResumable(row.positionMs, row.finished)
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
+            .movioPressScale(rowInteraction)
+            .clickable(interactionSource = rowInteraction, indication = LocalIndication.current) {
                 onOpenTitle(
                     DetailLaunchSnapshot(
                         titleKey = row.titleKey,
@@ -1527,11 +1674,7 @@ fun ProviderScreen(onOpenBeranda: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(MovioSpacing.Lg))
         when (val s = state) {
-            RuntimeState.Loading -> Text(
-                text = "Memeriksa runtime…",
-                style = MovioType.Body,
-                color = MovioColors.TextSecondary,
-            )
+            RuntimeState.Loading -> ProviderSkeleton(embedded = true)
             is RuntimeState.Connected -> {
                 Column(
                     modifier = Modifier

@@ -2,7 +2,9 @@ package id.movio.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +56,7 @@ import id.movio.app.data.SubtitleProbe
 import id.movio.app.data.UserFacingError
 import id.movio.app.player.DetailLaunchStore
 import id.movio.app.player.PlayerRequestFactory
+import id.movio.app.ui.components.movioPressScale
 import id.movio.app.ui.components.AlertIcon
 import id.movio.app.ui.components.BookmarkIcon
 import id.movio.app.ui.components.ChevronLeftIcon
@@ -63,6 +66,7 @@ import id.movio.app.ui.components.kindLabel
 import id.movio.app.ui.components.languageLabel
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
+import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.EpisodeMatcher
@@ -274,9 +278,9 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                         Text(
                             text = snapshot?.titleName ?: title,
-                            style = MovioType.Display,
+                            style = MovioType.DisplayLarge,
                             color = MovioColors.TextPrimary,
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = listOfNotNull(
@@ -410,9 +414,9 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                         Text(
                             text = id.movio.domain.TitleNameCleaner.clean(detail.name).name,
-                            style = MovioType.Display,
+                            style = MovioType.DisplayLarge,
                             color = MovioColors.TextPrimary,
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = listOfNotNull(
@@ -641,21 +645,12 @@ private fun DetailBackdrop(
             year = year,
             modifier = Modifier.fillMaxSize(),
         )
-        // Scrim atas untuk keterbacaan tombol kembali, scrim bawah menyambung ke latar.
+        // Scrim keluarga token "detail": atas untuk keterbacaan tombol
+        // kembali, bawah menyambung ke latar.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.45f),
-                            Color.Transparent,
-                            MovioColors.Bg,
-                        ),
-                        startY = 0f,
-                        endY = Float.POSITIVE_INFINITY,
-                    ),
-                ),
+                .background(Brush.verticalGradient(colors = MovioScrim.Detail)),
         )
         IconButton(
             onClick = onBack,
@@ -664,7 +659,7 @@ private fun DetailBackdrop(
                 .padding(MovioSpacing.Md)
                 .size(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(MovioColors.Scrim),
+                .background(MovioScrim.Card),
         ) {
             Icon(
                 imageVector = ChevronLeftIcon,
@@ -695,6 +690,7 @@ private fun DetailBackdrop(
 /** Kartu satu sumber: yang terpilih berbingkai koral dengan label "Dipakai"; ketuk = ganti sumber langsung. */
 @Composable
 private fun SourceCard(sibling: SourceTitle, active: Boolean, remembered: Boolean = false, onClick: () -> Unit) {
+    val sourceInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
             .width(180.dp)
@@ -705,7 +701,13 @@ private fun SourceCard(sibling: SourceTitle, active: Boolean, remembered: Boolea
                 color = if (active) MovioColors.Accent else MovioColors.Line,
                 shape = RoundedCornerShape(MovioRadius.Card),
             )
-            .clickable(enabled = !active, onClick = onClick)
+            .movioPressScale(sourceInteraction)
+            .clickable(
+                interactionSource = sourceInteraction,
+                indication = LocalIndication.current,
+                enabled = !active,
+                onClick = onClick,
+            )
             .padding(MovioSpacing.Md),
     ) {
         Text(

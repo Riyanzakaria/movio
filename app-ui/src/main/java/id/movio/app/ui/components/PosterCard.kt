@@ -39,6 +39,7 @@ import coil3.request.crossfade
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioMotion
 import id.movio.app.ui.theme.MovioRadius
+import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.GroupedTitle
@@ -169,7 +170,7 @@ private fun QualityChip(quality: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(MovioRadius.Chip))
-            .background(MovioColors.Scrim)
+            .background(MovioScrim.Card)
             .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
     ) {
         Text(text = quality, style = MovioType.Caption, color = MovioColors.TextPrimary)
@@ -313,7 +314,7 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
                         .align(Alignment.BottomEnd)
                         .padding(MovioSpacing.Xs)
                         .clip(RoundedCornerShape(MovioRadius.Chip))
-                        .background(MovioColors.Scrim)
+                        .background(MovioScrim.Card)
                         .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
                 ) {
                     Text(

@@ -25,14 +25,24 @@ val InterFamily = FontFamily(
 
 /**
  * Skala tipografi token persis (size/lineHeight/weight):
- * display 28/34 w700, title 22/28 w700, headline 18/24 w600,
- * body 15/22 w400, bodySmall 13/19 w400, label 12/16 w600, caption 11/15 w500.
+ * displayHero 40/46 w800, displayLarge 32/38 w800, display 28/34 w700,
+ * title 22/28 w700, headline 18/24 w600, body 15/22 w400,
+ * bodySmall 13/19 w400, label 12/16 w600, caption 11/15 w500,
+ * captionMicro 10/14 w500.
  * Wordmark: Inter Tight 800 huruf kecil (token identity.wordmark).
  */
 object MovioType {
     val Display = TextStyle(
         fontFamily = InterTightFamily, fontWeight = FontWeight.W700,
         fontSize = 28.sp, lineHeight = 34.sp,
+    )
+    val DisplayHero = TextStyle(
+        fontFamily = InterTightFamily, fontWeight = FontWeight.W800,
+        fontSize = 40.sp, lineHeight = 46.sp,
+    )
+    val DisplayLarge = TextStyle(
+        fontFamily = InterTightFamily, fontWeight = FontWeight.W800,
+        fontSize = 32.sp, lineHeight = 38.sp,
     )
     val Title = TextStyle(
         fontFamily = InterTightFamily, fontWeight = FontWeight.W700,
@@ -57,6 +67,10 @@ object MovioType {
     val Caption = TextStyle(
         fontFamily = InterFamily, fontWeight = FontWeight.W500,
         fontSize = 11.sp, lineHeight = 15.sp,
+    )
+    val CaptionMicro = TextStyle(
+        fontFamily = InterFamily, fontWeight = FontWeight.W500,
+        fontSize = 10.sp, lineHeight = 14.sp,
     )
     val Wordmark = TextStyle(
         fontFamily = InterTightFamily, fontWeight = FontWeight.W800,

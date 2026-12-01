@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
+import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.PosterMachine
@@ -78,19 +79,11 @@ fun BackdropHero(
                 .fillMaxSize()
                 .background(paletteColor(spec.paletteTop).copy(alpha = HERO_GLOW_ALPHA)),
         )
-        // Scrim gradasi ke warna latar supaya teks selalu terbaca.
+        // Scrim keluarga token "hero": gradasi ke warna latar supaya teks selalu terbaca.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MovioColors.Bg.copy(alpha = 0.55f),
-                            MovioColors.Bg,
-                        ),
-                    ),
-                ),
+                .background(Brush.verticalGradient(colors = MovioScrim.Hero)),
         )
         Column(
             modifier = Modifier
@@ -109,7 +102,7 @@ fun BackdropHero(
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
             Text(
                 text = id.movio.domain.TitleNameCleaner.clean(item.name).name,
-                style = MovioType.Display,
+                style = MovioType.DisplayHero,
                 color = MovioColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

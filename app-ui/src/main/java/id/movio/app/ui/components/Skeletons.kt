@@ -164,18 +164,50 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** Skeleton Provider: kartu ringkasan di atas, lalu baris kartu per provider. */
+/** Skeleton Koleksi: baris berbentuk baris daftar sebenarnya (poster 56x84 + dua garis teks). */
 @Composable
-fun ProviderSkeleton(modifier: Modifier = Modifier) {
+fun CollectionSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(MovioSpacing.ScreenPadding),
+            .padding(horizontal = MovioSpacing.ScreenPadding),
     ) {
-        SkeletonLine(widthFraction = 0.5f, height = 28.dp)
-        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-        SkeletonLine(widthFraction = 0.7f, height = 13.dp)
-        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        repeat(4) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                SkeletonBlock(modifier = Modifier.size(width = 56.dp, height = 84.dp))
+                Spacer(modifier = Modifier.width(MovioSpacing.Md))
+                Column(modifier = Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    SkeletonLine(widthFraction = 0.7f, height = 14.dp)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    SkeletonLine(widthFraction = 0.45f, height = 11.dp)
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    SkeletonLine(widthFraction = 0.55f, height = 11.dp)
+                }
+            }
+            Spacer(modifier = Modifier.height(MovioSpacing.Md))
+        }
+    }
+}
+
+/** Skeleton Provider: kartu ringkasan di atas, lalu baris kartu per provider. */
+@Composable
+fun ProviderSkeleton(modifier: Modifier = Modifier, embedded: Boolean = false) {
+    Column(
+        modifier = if (embedded) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier
+                .fillMaxSize()
+                .padding(MovioSpacing.ScreenPadding)
+        },
+    ) {
+        if (!embedded) {
+            SkeletonLine(widthFraction = 0.5f, height = 28.dp)
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            SkeletonLine(widthFraction = 0.7f, height = 13.dp)
+            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        }
         SkeletonBlock(
             modifier = Modifier
                 .fillMaxWidth()

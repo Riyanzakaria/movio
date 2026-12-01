@@ -3,7 +3,13 @@
 package id.movio.app
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -24,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -46,8 +53,10 @@ import id.movio.app.ui.components.LayersIcon
 import id.movio.app.ui.components.LocalAnimatedVisibilityScope
 import id.movio.app.ui.components.LocalSharedTransitionScope
 import id.movio.app.ui.components.MiniPlayerShell
+import id.movio.app.ui.components.movioReducedMotion
 import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.screens.BerandaScreen
+import id.movio.app.ui.theme.MovioMotion
 import id.movio.app.ui.screens.CariScreen
 import id.movio.app.ui.screens.DetailScreen
 import id.movio.app.ui.screens.KoleksiScreen
@@ -315,6 +324,18 @@ fun MovioApp() {
             }
         },
     ) { padding ->
+        // Transisi antar tab: pudar singkat dengan kurva & durasi token
+        // gerak. Beranda/Detail/Pemutar tidak diberi transisi di sini —
+        // transisi elemen bersama poster di jalur itu yang memimpin.
+        val reduceMotion = movioReducedMotion()
+        val tabEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+            if (reduceMotion) EnterTransition.None
+            else fadeIn(tween(durationMillis = MovioMotion.EntranceMs, easing = MovioMotion.EasingStandard))
+        }
+        val tabExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+            if (reduceMotion) ExitTransition.None
+            else fadeOut(tween(durationMillis = MovioMotion.EntranceMs, easing = MovioMotion.EasingStandard))
+        }
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 NavHost(
@@ -336,7 +357,13 @@ fun MovioApp() {
                             )
                         }
                     }
-                    composable(Destination.Cari.route) {
+                    composable(
+                        Destination.Cari.route,
+                        enterTransition = tabEnter,
+                        exitTransition = tabExit,
+                        popEnterTransition = tabEnter,
+                        popExitTransition = tabExit,
+                    ) {
                         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                             CariScreen(
                                 filter = filter,
@@ -348,7 +375,13 @@ fun MovioApp() {
                             )
                         }
                     }
-                    composable(Destination.Koleksi.route) {
+                    composable(
+                        Destination.Koleksi.route,
+                        enterTransition = tabEnter,
+                        exitTransition = tabExit,
+                        popEnterTransition = tabEnter,
+                        popExitTransition = tabExit,
+                    ) {
                         KoleksiScreen(
                             showAdult = filter.showAdult,
                             onOpenBeranda = { goTo(Destination.Beranda.route) },
@@ -364,7 +397,13 @@ fun MovioApp() {
                             onContinueClick = { playFromHistory(it) },
                         )
                     }
-                    composable(Destination.Provider.route) { ProviderScreen { goTo(Destination.Beranda.route) } }
+                    composable(
+                        Destination.Provider.route,
+                        enterTransition = tabEnter,
+                        exitTransition = tabExit,
+                        popEnterTransition = tabEnter,
+                        popExitTransition = tabExit,
+                    ) { ProviderScreen { goTo(Destination.Beranda.route) } }
                     composable(ROUTE_PENGATURAN) {
                         PengaturanScreen(
                             filter = filter,

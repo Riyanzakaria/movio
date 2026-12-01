@@ -67,6 +67,7 @@ import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PrevIcon
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
+import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.SeekMath
@@ -480,7 +481,7 @@ private fun LockedOverlay(onUnlock: () -> Unit) {
                 color = MovioColors.TextPrimary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(MovioRadius.Chip))
-                    .background(MovioColors.Scrim)
+                    .background(MovioScrim.Card)
                     .padding(horizontal = MovioSpacing.Sm, vertical = MovioSpacing.Xs),
             )
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
@@ -547,7 +548,7 @@ private fun ControlsOverlay(
                 .height(104.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                        colors = MovioScrim.PlayerTop,
                     ),
                 ),
         )
@@ -558,7 +559,7 @@ private fun ControlsOverlay(
                 .height(176.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+                        colors = MovioScrim.PlayerBottom,
                     ),
                 ),
         )
