@@ -35,6 +35,7 @@ import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.LibraryDatabase
 import id.movio.app.data.LibraryRuntime
+import id.movio.app.data.TabStateStore
 import id.movio.app.player.DetailLaunchSnapshot
 import id.movio.app.player.DetailLaunchStore
 import id.movio.app.player.PlayerRequestFactory
@@ -275,7 +276,20 @@ fun MovioApp() {
                         val selected = currentRoute == dest.route
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { goTo(dest.route) },
+                            onClick = {
+                                // Ketuk ulang tab yang sedang aktif bukan
+                                // navigasi: Beranda dan Cari menggulir ke
+                                // atas tanpa menyegarkan apa pun.
+                                if (selected) {
+                                    when (dest) {
+                                        Destination.Beranda -> TabStateStore.requestHomeScrollTop()
+                                        Destination.Cari -> TabStateStore.requestSearchScrollTop()
+                                        else -> goTo(dest.route)
+                                    }
+                                } else {
+                                    goTo(dest.route)
+                                }
+                            },
                             icon = {
                                 Icon(
                                     imageVector = dest.icon,

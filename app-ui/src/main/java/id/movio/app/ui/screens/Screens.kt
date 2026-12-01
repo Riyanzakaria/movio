@@ -1,5 +1,6 @@
 package id.movio.app.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,8 +61,9 @@ import id.movio.app.data.CatalogReadiness
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.UserFacingError
-import id.movio.app.data.HomeOutcome
-import id.movio.app.data.SearchOutcome
+import id.movio.app.data.HomeUi
+import id.movio.app.data.SearchUi
+import id.movio.app.data.TabStateStore
 import id.movio.app.player.DetailLaunchSnapshot
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.runtime.RuntimeState
@@ -97,6 +99,8 @@ import id.movio.domain.LibraryFormat
 import id.movio.domain.LoadDeadlines
 import id.movio.domain.HomeRailData
 import id.movio.domain.PosterMachine
+import id.movio.domain.RefreshPolicy
+import id.movio.domain.RefreshTier
 import id.movio.domain.ResumePolicy
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
@@ -143,17 +147,18 @@ private fun MovioFilterChip(label: String, selected: Boolean, onClick: () -> Uni
     )
 }
 
-private sealed interface HomeUi {
-    data object Loading : HomeUi
-    data class Ready(val outcome: HomeOutcome, val languages: List<String>) : HomeUi
-    data class Failed(val reason: String) : HomeUi
-}
-
 /**
  * Beranda: hero sinematik + grup chip filter sejajar + rel per provider
  * dari getMainPage() provider yang terpasang. Keadaan mengikuti peta
  * keadaan: memuat, terisi, sebagian, kosong terbimbing, kosong karena
  * filter, dan galat total.
+ *
+ * Keadaan layar dipegang TabStateStore di tingkat aplikasi: berpindah
+ * tab tidak membuang isi maupun posisi gulir. Menampilkan lagi layar
+ * ini dinilai oleh RefreshPolicy — isi segar tampil apa adanya tanpa
+ * panggilan baru, isi basi tampil seketika sambil disegarkan di latar,
+ * dan muatan penuh hanya untuk layar yang belum berisi, yang gagal,
+ * atau yang saklar dewasanya berubah sejak muatan terakhir.
  */
 @Composable
 fun BerandaScreen(
@@ -168,8 +173,9 @@ fun BerandaScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var loadKey by remember { mutableIntStateOf(0) }
-    var ui by remember { mutableStateOf<HomeUi>(HomeUi.Loading) }
+    val ui by TabStateStore.homeUiState
+    var hardKey by remember { mutableIntStateOf(0) }
+    var softKey by remember { mutableIntStateOf(0) }
 
     // Rel Lanjutkan dibaca dari perpustakaan lokal: murah, tidak
     // menunggu katalog, dan segar setiap ada penulisan posisi baru.
@@ -180,9 +186,13 @@ fun BerandaScreen(
         continueRows = rows.filter { it.kind != TitleKind.ADULT || filter.showAdult }
     }
 
-    LaunchedEffect(loadKey) {
-        ui = HomeUi.Loading
-        ui = try {
+    // Satu-satunya jalur memuat Beranda. HARD menampilkan keadaan memuat
+    // lebih dulu dan kegagalannya menjadi layar gagal; SOFT berjalan di
+    // latar di atas isi yang sedang tampil — kegagalannya diam, isi lama
+    // bertahan, dan pemulihan runtime tetap bisa menyembuhkan lewat tick.
+    suspend fun performLoad(hard: Boolean) {
+        if (hard) TabStateStore.homeUiState.value = HomeUi.Loading
+        try {
             val outcome = CatalogReadiness.load(
                 context = context,
                 deadlineMs = LoadDeadlines.forHome(),
@@ -198,38 +208,94 @@ fun BerandaScreen(
             } catch (e: Exception) {
                 emptyList()
             }
-            HomeUi.Ready(outcome, languages)
+            TabStateStore.homeUiState.value = HomeUi.Ready(outcome, languages)
+            TabStateStore.homeLoadedAtMs = SystemClock.elapsedRealtime()
+            TabStateStore.homeAdultAtLoad = filter.showAdult
         } catch (e: CancellationException) {
             // Pembatalan (layar ditinggalkan, muatan dimulai ulang oleh
             // pemulihan) bukan kegagalan — jangan pernah jadi keadaan
             // gagal di layar.
             throw e
         } catch (e: Exception) {
-            // Kegagalan muatan adalah kabar kesehatan runtime juga: minta
-            // penjaga memulihkan, supaya layar ini bisa sembuh sendiri
-            // lewat recoveredTick tanpa menunggu ketukan pengguna.
-            RuntimeRecovery.requestRecovery(context)
-            HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
+            if (hard) {
+                // Kegagalan muatan adalah kabar kesehatan runtime juga: minta
+                // penjaga memulihkan, supaya layar ini bisa sembuh sendiri
+                // lewat recoveredTick tanpa menunggu ketukan pengguna.
+                RuntimeRecovery.requestRecovery(context)
+                TabStateStore.homeUiState.value =
+                    HomeUi.Failed(UserFacingError.message(e, "Katalog belum bisa dimuat."))
+            }
         }
     }
 
+    // Penilaian saat layar ditampilkan: saklar dewasa yang berubah sejak
+    // muatan terakhir selalu muatan penuh; selain itu umur isi yang
+    // memutuskan antara tampil apa adanya dan segarkan di latar.
+    LaunchedEffect(Unit) {
+        val adultChanged = TabStateStore.homeAdultAtLoad?.let { it != filter.showAdult } ?: false
+        val tier = if (adultChanged) {
+            RefreshTier.HARD
+        } else {
+            RefreshPolicy.onScreenReturn(
+                hasContent = TabStateStore.homeUiState.value is HomeUi.Ready,
+                ageMs = SystemClock.elapsedRealtime() - TabStateStore.homeLoadedAtMs,
+            )
+        }
+        when (tier) {
+            RefreshTier.CACHE_ONLY -> Unit
+            RefreshTier.SOFT -> performLoad(hard = false)
+            RefreshTier.HARD -> performLoad(hard = true)
+        }
+    }
+
+    LaunchedEffect(hardKey) {
+        if (hardKey > 0) performLoad(hard = true)
+    }
+
+    LaunchedEffect(softKey) {
+        if (softKey > 0) performLoad(hard = false)
+    }
+
     // Runtime yang dipulihkan (di latar, atau saat aplikasi di depan oleh
-    // penjaga berkala) memuat ulang katalog bila layar ini sedang gagal
-    // atau kosong. Keadaan memuat TIDAK dimuat ulang dari sini: muatan yang
-    // sedang berjalan sudah menunggu kesiapan runtime lewat gerbangnya
+    // penjaga berkala) menyembuhkan katalog yang gagal atau kosong lewat
+    // muatan penuh, dan menyegarkan katalog yang berisi di latar.
+    // Keadaan memuat TIDAK dimuat ulang dari sini: muatan yang sedang
+    // berjalan sudah menunggu kesiapan runtime lewat gerbangnya
     // sendiri, dan memulai ulangnya dari tick hanya akan mengulang jendela
     // tunggu dari nol — pada runtime yang dicegah naik, layar gagal yang
     // jujur tidak akan pernah tiba. Katalog yang sehat tidak berkedip.
     val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
+    var tickSeenAtCompose by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(recoveredTick) {
-        if (recoveredTick == 0) return@LaunchedEffect
-        val s = ui
-        val needsReload = when (s) {
-            is HomeUi.Failed -> true
-            is HomeUi.Ready -> s.outcome.noProviders || s.outcome.rails.isEmpty()
-            HomeUi.Loading -> false
+        // Tick yang sudah ada saat layar (kembali) tampil bukan kejadian
+        // baru: pemulihan yang terjadi selama pengguna di tab lain sudah
+        // dinilai oleh penilaian tampil di atas. Yang bereaksi di sini
+        // hanya kenaikan tick selama layar ini hidup.
+        val seen = tickSeenAtCompose
+        tickSeenAtCompose = recoveredTick
+        if (seen == null || recoveredTick == seen || recoveredTick == 0) return@LaunchedEffect
+        val tier = when (val s = TabStateStore.homeUiState.value) {
+            HomeUi.Loading -> null
+            is HomeUi.Failed -> RefreshPolicy.onRecovered(hasContent = false)
+            is HomeUi.Ready -> RefreshPolicy.onRecovered(
+                hasContent = !s.outcome.noProviders && s.outcome.rails.isNotEmpty(),
+            )
         }
-        if (needsReload) loadKey++
+        when (tier) {
+            RefreshTier.HARD -> hardKey++
+            RefreshTier.SOFT -> softKey++
+            else -> Unit
+        }
+    }
+
+    // Ketuk ulang tab Beranda yang sedang aktif: naik ke atas, tanpa
+    // menyegarkan apa pun.
+    val scrollTopRequests by TabStateStore.homeScrollTopRequests.collectAsState()
+    LaunchedEffect(scrollTopRequests) {
+        if (scrollTopRequests > TabStateStore.homeScrollTopHandled) {
+            TabStateStore.homeScrollTopHandled = scrollTopRequests
+            TabStateStore.homeListState.animateScrollToItem(0)
+        }
     }
 
     // Coba lagi di sini bukan sekadar membaca ulang: ia meminta penjaga
@@ -237,7 +303,7 @@ fun BerandaScreen(
     val retryLoad: () -> Unit = {
         scope.launch {
             RuntimeRecovery.ensure(context)
-            loadKey++
+            hardKey++
         }
     }
 
@@ -334,6 +400,7 @@ private fun HomeContent(
 ) {
     val hero = rails.first().items.first()
     LazyColumn(
+        state = TabStateStore.homeListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
     ) {
@@ -381,6 +448,7 @@ private fun HomeContent(
                 }
                 Spacer(modifier = Modifier.height(MovioSpacing.Md))
                 LazyRow(
+                    state = TabStateStore.railListState(rail.providerId, rail.section),
                     contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
                     horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
                 ) {
@@ -437,6 +505,7 @@ private fun ContinueRail(rows: List<HistoryRow>, onContinueClick: (HistoryRow) -
         )
         Spacer(modifier = Modifier.height(MovioSpacing.Md))
         LazyRow(
+            state = TabStateStore.railListState("lanjutkan", "Lanjutkan Menonton"),
             contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
             horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
         ) {
@@ -597,13 +666,6 @@ private fun CatalogError(message: String, onRetry: () -> Unit, onOpenProvider: (
     }
 }
 
-private sealed interface SearchUi {
-    data object Idle : SearchUi
-    data object Loading : SearchUi
-    data class Ready(val outcome: SearchOutcome) : SearchUi
-    data class Failed(val reason: String) : SearchUi
-}
-
 /**
  * Cari: satu pintu lintas semua provider. Hasil judul yang sama dari banyak
  * sumber digabung menjadi satu kartu; daftar sumbernya hidup di Detail.
@@ -618,15 +680,22 @@ fun CariScreen(
     onOpenProvider: () -> Unit,
 ) {
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    var searchKey by remember { mutableIntStateOf(0) }
-    var ui by remember { mutableStateOf<SearchUi>(SearchUi.Idle) }
+    var query by TabStateStore.searchQueryState
+    var ui by TabStateStore.searchUiState
     var showFilter by remember { mutableStateOf(false) }
-    var languages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var languages by TabStateStore.searchLanguagesState
     var history by remember { mutableStateOf(AppSettings.searchHistory(context)) }
-    var firstRail by remember { mutableStateOf<HomeRailData?>(null) }
+    var firstRail by TabStateStore.searchFirstRailState
+    val searchKey = TabStateStore.searchKeyState.value
 
     LaunchedEffect(Unit) {
+        if (firstRail != null) return@LaunchedEffect
+        // Rel peringkat adalah rel pertama Beranda: bila Beranda sudah
+        // termuat, ambil dari keadaannya — tidak ada panggilan baru.
+        (TabStateStore.homeUiState.value as? HomeUi.Ready)?.outcome?.rails?.firstOrNull()?.let {
+            firstRail = it
+            return@LaunchedEffect
+        }
         firstRail = try {
             CatalogReadiness.load(
                 context = context,
@@ -650,6 +719,14 @@ fun CariScreen(
             ui = SearchUi.Idle
             return@LaunchedEffect
         }
+        // Kueri yang sama dengan hasil yang masih tampil: keadaan Cari
+        // bertahan apa adanya — tidak ada muatan, tidak ada panggilan.
+        if (q == TabStateStore.lastCompletedQuery &&
+            searchKey == TabStateStore.servedSearchKey &&
+            ui is SearchUi.Ready
+        ) {
+            return@LaunchedEffect
+        }
         ui = SearchUi.Loading
         delay(600)
         ui = try {
@@ -671,12 +748,27 @@ fun CariScreen(
             // Pencarian yang benar-benar dijalankan masuk riwayat.
             AppSettings.addSearchHistory(context, q)
             history = AppSettings.searchHistory(context)
+            TabStateStore.lastCompletedQuery = q
+            TabStateStore.servedSearchKey = searchKey
             SearchUi.Ready(outcome)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             RuntimeRecovery.requestRecovery(context)
             SearchUi.Failed(UserFacingError.message(e, "Pencarian belum bisa berjalan."))
+        }
+    }
+
+    // Ketuk ulang tab Cari yang sedang aktif: naik ke atas pada daftar
+    // yang sedang tampil, tanpa menjalankan pencarian lagi.
+    val searchScrollTopRequests by TabStateStore.searchScrollTopRequests.collectAsState()
+    LaunchedEffect(searchScrollTopRequests) {
+        if (searchScrollTopRequests <= TabStateStore.searchScrollTopHandled) return@LaunchedEffect
+        TabStateStore.searchScrollTopHandled = searchScrollTopRequests
+        when (TabStateStore.searchUiState.value) {
+            is SearchUi.Ready -> TabStateStore.searchGridState.animateScrollToItem(0)
+            SearchUi.Idle -> TabStateStore.searchIdleListState.animateScrollToItem(0)
+            else -> Unit
         }
     }
 
@@ -744,7 +836,7 @@ fun CariScreen(
             }
             is SearchUi.Failed -> CatalogError(
                 message = s.reason,
-                onRetry = { searchKey++ },
+                onRetry = { TabStateStore.searchKeyState.value += 1 },
                 onOpenProvider = onOpenProvider,
             )
             is SearchUi.Ready -> {
@@ -758,7 +850,7 @@ fun CariScreen(
                     )
                     outcome.groups.isEmpty() && outcome.failures.isNotEmpty() -> CatalogError(
                         message = "Semua sumber gagal menjawab pencarian ini. Periksa sambunganmu, lalu coba lagi.",
-                        onRetry = { searchKey++ },
+                        onRetry = { TabStateStore.searchKeyState.value += 1 },
                         onOpenProvider = onOpenProvider,
                     )
                     else -> {
@@ -783,6 +875,7 @@ fun CariScreen(
                                     Spacer(modifier = Modifier.height(MovioSpacing.Sm))
                                 }
                                 LazyVerticalGrid(
+                                    state = TabStateStore.searchGridState,
                                     columns = GridCells.Fixed(3),
                                     contentPadding = PaddingValues(MovioSpacing.ScreenPadding),
                                     horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
@@ -825,6 +918,7 @@ private fun SearchIdleContent(
     onOpenTitle: (GroupedTitle) -> Unit,
 ) {
     LazyColumn(
+        state = TabStateStore.searchIdleListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(MovioSpacing.ScreenPadding),
     ) {
