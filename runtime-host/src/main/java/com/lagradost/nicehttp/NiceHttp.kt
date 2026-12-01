@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.utils.AppUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -37,11 +38,18 @@ object JacksonResponseParser : ResponseParser {
         runCatching { AppUtils.parseJson(text, kClass) }.getOrNull()
 }
 
-/** Respons HTTP untuk plugin: teks mentah, dokumen jsoup, atau hasil parse JSON. */
+/** Respons HTTP untuk plugin: teks mentah, dokumen jsoup, atau hasil parse JSON.
+ *  Permukaan mengikuti library NiceHttp resmi: headers adalah okhttp3.Headers
+ *  (plugin yang dikompilasi terhadap library resmi memanggil
+ *  getHeaders()Lokhttp3/Headers; — bentuk Map buatan sendiri mematahkannya
+ *  dengan NoSuchMethodError, terbukti pada LayarKaca), dan getDocumentLarge()
+ *  tersedia untuk dokumen besar (pada library resmi varian ini mem-parse
+ *  tanpa plafon ukuran badan aliran; di sini teks sudah utuh di memori,
+ *  jadi parse penuh memang tanpa plafon). */
 class NiceResponse(
     val code: Int,
     val text: String,
-    val headers: Map<String, List<String>>,
+    val headers: Headers,
     val url: String,
     val parser: ResponseParser? = null
 ) {
@@ -51,7 +59,7 @@ class NiceResponse(
     val cookies: Map<String, String>
         get() {
             val out = mutableMapOf<String, String>()
-            headers.entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
+            headers.toMultimap().entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
                 .flatMap { it.value }
                 .forEach { sc ->
                     val pair = sc.substringBefore(';').trim()
@@ -61,8 +69,8 @@ class NiceResponse(
             return out
         }
     val document: Document by lazy { Jsoup.parse(text, url) }
-    fun header(name: String): String? =
-        headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+    fun getDocumentLarge(): Document = Jsoup.parse(text, url)
+    fun header(name: String): String? = headers[name]
 
     inline fun <reified T : Any> parsed(): T =
         parser?.parse(text, T::class) ?: AppUtils.parseJson(text)
@@ -173,7 +181,7 @@ open class Requests(
                             }
                         }
                     }
-                    NiceResponse(resp.code, resp.body?.string() ?: "", resp.headers.toMultimap(), resp.request.url.toString(), responseParser ?: baseResponseParser)
+                    NiceResponse(resp.code, resp.body?.string() ?: "", resp.headers, resp.request.url.toString(), responseParser ?: baseResponseParser)
                 }
             } finally {
                 CallContext.clear()
