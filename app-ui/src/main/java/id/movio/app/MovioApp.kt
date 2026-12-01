@@ -40,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.ImportCodeLaunchStore
 import id.movio.app.data.LibraryDatabase
 import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.TabStateStore
@@ -59,8 +60,12 @@ import id.movio.app.ui.screens.BerandaScreen
 import id.movio.app.ui.theme.MovioMotion
 import id.movio.app.ui.screens.CariScreen
 import id.movio.app.ui.screens.DetailScreen
+import id.movio.app.ui.screens.ImporKodeScreen
+import id.movio.app.ui.screens.KodeCadanganScreen
 import id.movio.app.ui.screens.KoleksiScreen
 import id.movio.app.ui.screens.PengaturanScreen
+import id.movio.app.ui.screens.ProfilScreen
+import id.movio.app.ui.screens.TemanRoomScreen
 import id.movio.app.ui.screens.PlayerScreen
 import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
@@ -83,6 +88,10 @@ private enum class Destination(val route: String, val label: String, val icon: I
 }
 
 private const val ROUTE_PENGATURAN = "pengaturan"
+private const val ROUTE_PROFIL = "profil"
+private const val ROUTE_KODE_CADANGAN = "kode-cadangan"
+private const val ROUTE_IMPOR_KODE = "impor-kode"
+private const val ROUTE_TEMAN_ROOM = "teman-room"
 private const val ROUTE_PLAYER = "player"
 private const val ROUTE_DETAIL = "detail/{providerId}/{url}/{title}/{poster}"
 
@@ -162,6 +171,14 @@ fun MovioApp() {
     LaunchedEffect(Unit) {
         if (PlayerSession.fixture != null) {
             navController.navigate(ROUTE_PLAYER)
+        }
+    }
+
+    // Jalur uji impor: extra debug "backupCode" membuka layar Impor Kode
+    // dengan bidang tempel yang sudah terisi dari simpanan serah-terima.
+    LaunchedEffect(Unit) {
+        if (ImportCodeLaunchStore.pending != null) {
+            navController.navigate(ROUTE_IMPOR_KODE)
         }
     }
 
@@ -354,6 +371,7 @@ fun MovioApp() {
                                 onOpenSearch = { goTo(Destination.Cari.route) },
                                 onPlayTitle = { playTitle(it) },
                                 onContinueClick = { playFromHistory(it) },
+                                onOpenProfile = { navController.navigate(ROUTE_PROFIL) },
                             )
                         }
                     }
@@ -408,6 +426,36 @@ fun MovioApp() {
                         PengaturanScreen(
                             filter = filter,
                             onFilterChange = ::updateFilter,
+                            onBack = { navController.popBackStack() },
+                            onOpenExport = { navController.navigate(ROUTE_KODE_CADANGAN) },
+                            onOpenImport = { navController.navigate(ROUTE_IMPOR_KODE) },
+                        )
+                    }
+                    composable(ROUTE_PROFIL) {
+                        ProfilScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenKodeCadangan = { navController.navigate(ROUTE_KODE_CADANGAN) },
+                            onOpenTemanRoom = { navController.navigate(ROUTE_TEMAN_ROOM) },
+                            onOpenPengaturan = { navController.navigate(ROUTE_PENGATURAN) },
+                        )
+                    }
+                    composable(ROUTE_KODE_CADANGAN) {
+                        KodeCadanganScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenImpor = { navController.navigate(ROUTE_IMPOR_KODE) },
+                        )
+                    }
+                    composable(ROUTE_IMPOR_KODE) {
+                        ImporKodeScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenProfil = {
+                                navController.popBackStack()
+                                navController.navigate(ROUTE_PROFIL) { launchSingleTop = true }
+                            },
+                        )
+                    }
+                    composable(ROUTE_TEMAN_ROOM) {
+                        TemanRoomScreen(
                             onBack = { navController.popBackStack() },
                         )
                     }

@@ -30,6 +30,9 @@ object LibraryDatabase {
     @Volatile
     private var cachedStore: SqliteLibraryStore? = null
 
+    @Volatile
+    private var cachedIdentityStore: SqliteIdentityStore? = null
+
     fun store(context: Context): SqliteLibraryStore {
         cachedStore?.let { return it }
         synchronized(this) {
@@ -37,6 +40,17 @@ object LibraryDatabase {
             val opened = openWithRecovery(context.applicationContext)
             cachedStore = opened
             return opened
+        }
+    }
+
+    /** Penyimpanan identitas lokal di atas basis data yang sama dengan perpustakaan. */
+    fun identityStore(context: Context): SqliteIdentityStore {
+        cachedIdentityStore?.let { return it }
+        synchronized(this) {
+            cachedIdentityStore?.let { return it }
+            val created = SqliteIdentityStore(store(context).database)
+            cachedIdentityStore = created
+            return created
         }
     }
 

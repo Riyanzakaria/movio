@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import id.movio.app.data.ImportCodeLaunchStore
 import id.movio.app.player.FixturePlayRequest
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
@@ -64,6 +65,11 @@ class MainActivity : ComponentActivity() {
     private fun readFixtureExtra() {
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (!debuggable) return
+        // Extra debug "backupCode" mengisi awal bidang tempel layar Impor
+        // Kode; langkah Periksa sampai Pulihkan tetap lewat UI.
+        intent?.getStringExtra("backupCode")?.let {
+            ImportCodeLaunchStore.pending = it
+        }
         val playUrl = intent?.getStringExtra("playUrl") ?: return
         PlayerSession.fixture = FixturePlayRequest(
             title = intent?.getStringExtra("playTitle") ?: "Fixture uji",

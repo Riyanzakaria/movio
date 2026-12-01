@@ -1,11 +1,13 @@
 package id.movio.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,9 +27,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.ui.components.ChevronLeftIcon
+import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.languageLabel
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioSpacing
+import id.movio.app.ui.theme.MovioTouch
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilterState
 
@@ -66,18 +70,47 @@ private fun AboutRow(label: String, value: String) {
     }
 }
 
+/** Baris ketuk berchevron untuk tujuan yang benar-benar ada. */
+@Composable
+private fun NavRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = MovioTouch.MinTarget)
+            .padding(vertical = MovioSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MovioType.Body,
+            color = MovioColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = ChevronRightIcon,
+            contentDescription = null,
+            tint = MovioColors.TextSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
 /**
  * Pengaturan: bar kembali chevron + judul, label seksi huruf besar, baris
  * berpenyekat. Hanya baris yang fiturnya nyata yang dibangun — saklar
- * konten dewasa, ringkasan filter katalog, dan seksi Tentang (versi dari
- * PackageManager, lisensi proyek). Baris kualitas/subtitle bawaan dan
- * ekspor/impor kode belum tersedia, jadi tidak ditampilkan di sini.
+ * konten dewasa, ringkasan filter katalog, seksi Data & cadangan
+ * (ekspor/impor kode cadangan profil lokal), dan seksi Tentang (versi
+ * dari PackageManager, lisensi proyek). Baris kualitas/subtitle bawaan
+ * belum tersedia, jadi tidak ditampilkan di sini.
  */
 @Composable
 fun PengaturanScreen(
     filter: CatalogFilterState,
     onFilterChange: (CatalogFilterState) -> Unit,
     onBack: () -> Unit,
+    onOpenExport: () -> Unit,
+    onOpenImport: () -> Unit,
 ) {
     val context = LocalContext.current
     val versionName = remember {
@@ -174,6 +207,15 @@ fun PengaturanScreen(
                 }
             }
         }
+        HorizontalDivider(color = MovioColors.Line)
+
+        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+        SectionLabel("Data & cadangan")
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        HorizontalDivider(color = MovioColors.Line)
+        NavRow(label = "Ekspor Kode Cadangan", onClick = onOpenExport)
+        HorizontalDivider(color = MovioColors.Line)
+        NavRow(label = "Impor Kode Cadangan", onClick = onOpenImport)
         HorizontalDivider(color = MovioColors.Line)
 
         Spacer(modifier = Modifier.height(MovioSpacing.Xxl))

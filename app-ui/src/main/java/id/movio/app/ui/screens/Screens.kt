@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.AppSettings
@@ -87,6 +89,7 @@ import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.FilterSheet
 import id.movio.app.ui.components.GroupedTitleCard
 import id.movio.app.ui.components.HistoryIcon
+import id.movio.app.ui.components.MovioMark
 import id.movio.app.ui.components.CollectionSkeleton
 import id.movio.app.ui.components.HomeSkeleton
 import id.movio.app.R
@@ -186,6 +189,7 @@ fun BerandaScreen(
     onOpenSearch: () -> Unit = {},
     onPlayTitle: (SourceTitle) -> Unit = {},
     onContinueClick: (HistoryRow) -> Unit = {},
+    onOpenProfile: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -343,6 +347,18 @@ fun BerandaScreen(
                 modifier = Modifier.height(30.dp),
             )
             Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MovioColors.SurfaceRaised)
+                    .clickable(onClick = onOpenProfile)
+                    .semantics { contentDescription = "Profil" },
+                contentAlignment = Alignment.Center,
+            ) {
+                MovioMark(modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
             CircleIconButton(icon = SearchIcon, label = "Cari", onClick = onOpenSearch)
             Spacer(modifier = Modifier.width(MovioSpacing.Sm))
             CircleIconButton(icon = TuneIcon, label = "Pengaturan", onClick = onOpenSettings)

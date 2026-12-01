@@ -19,6 +19,9 @@ import id.movio.domain.WatchlistEntry
  */
 class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
 
+    /** Basis data yang sama untuk penyimpanan lain yang berbagi berkas ini (mis. identitas lokal). */
+    val database: SQLiteDatabase get() = db
+
     init {
         // Penyembuhan skema setiap buka: penambahan kolom versi ini
         // idempoten dan murah, jadi tidak digantungkan pada catatan
@@ -277,9 +280,9 @@ private fun ContentValues.putNullable(key: String, value: Long?) {
     if (value == null) putNull(key) else put(key, value)
 }
 
-/** Skema perpustakaan versi 1. Semua pernyataan idempoten: jalur migrasi memakai ulang daftar yang sama. */
+/** Skema perpustakaan versi 2. Semua pernyataan idempoten: jalur migrasi memakai ulang daftar yang sama. */
 object LibrarySchema {
-    const val VERSION = 1
+    const val VERSION = 2
 
     val CREATE_STATEMENTS = listOf(
         """
@@ -329,6 +332,22 @@ object LibrarySchema {
         )
         """.trimIndent(),
         "CREATE TABLE IF NOT EXISTS library_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        """
+        CREATE TABLE IF NOT EXISTS local_profile (
+          id           INTEGER PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          created_at   INTEGER NOT NULL
+        )
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS room_contacts (
+          contact_id TEXT PRIMARY KEY,
+          name       TEXT NOT NULL,
+          friend_code TEXT NOT NULL,
+          code_key   TEXT NOT NULL UNIQUE,
+          added_seq  INTEGER NOT NULL
+        )
+        """.trimIndent(),
     )
 
     /** Kolom wajib per tabel pada versi ini, untuk migrasi penambah kolom. */
@@ -351,6 +370,13 @@ object LibrarySchema {
             "quality" to "INTEGER", "provider_id" to "TEXT", "updated_seq" to "INTEGER",
         ),
         "library_meta" to listOf("key" to "TEXT", "value" to "TEXT"),
+        "local_profile" to listOf(
+            "id" to "INTEGER", "display_name" to "TEXT", "created_at" to "INTEGER",
+        ),
+        "room_contacts" to listOf(
+            "contact_id" to "TEXT", "name" to "TEXT", "friend_code" to "TEXT",
+            "code_key" to "TEXT", "added_seq" to "INTEGER",
+        ),
     )
 
     /**
