@@ -33,6 +33,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.LibraryDatabase
+import id.movio.app.data.LibraryRuntime
+import id.movio.app.player.DetailLaunchSnapshot
+import id.movio.app.player.DetailLaunchStore
 import id.movio.app.player.PlayerRequestFactory
 import id.movio.app.player.PlayerSession
 import id.movio.app.ui.components.BookmarkIcon
@@ -52,8 +56,13 @@ import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilterState
+import id.movio.domain.EpisodeMatcher
+import id.movio.domain.EpisodeNormalizer
+import id.movio.domain.HistoryRow
 import id.movio.domain.SourceTitle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Empat tujuan bilah bawah. */
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -146,6 +155,109 @@ fun MovioApp() {
         }
     }
 
+    // Perpustakaan lokal dipanaskan di mulai dingin; pemberitahuan
+    // pemulihan basis data (bila ada) disampaikan sekali lewat dialog.
+    var libraryNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        LibraryRuntime.warmUp(context)
+        libraryNotice = withContext(Dispatchers.IO) {
+            runCatching { LibraryRuntime.repository(context) }
+            LibraryRuntime.pendingNotice(context)
+        }
+    }
+
+    // Putar dari rel Lanjutkan / tab Riwayat: episode dicocokkan lewat
+    // nomor hasil normalisasi di sumber yang aktif; sumber tidak aktif
+    // atau episode tidak ditemukan membawa pengguna ke Detail judul itu
+    // (keadaan sumber nonaktif di sana menjelaskan + memberi jalan).
+    fun playFromHistory(row: HistoryRow) {
+        fun openDetailFromRow() {
+            DetailLaunchStore.pending = DetailLaunchSnapshot(
+                titleKey = row.titleKey,
+                titleName = row.titleName,
+                kind = row.kind,
+                year = row.year,
+                posterUrl = row.posterUrl,
+                providerId = row.providerId,
+                titleUrl = row.titleUrl,
+            )
+            openTitle(row.providerId, row.titleUrl ?: "", row.titleName, row.posterUrl)
+        }
+        scope.launch {
+            try {
+                val repo = CatalogRuntime.repository(context)
+                val group = repo.groupFor(row.titleKey) ?: repo.groupByName(row.titleName)
+                val source = group?.sources?.firstOrNull { it.providerId == row.providerId }
+                    ?: group?.sources?.firstOrNull()
+                if (group == null || source == null) {
+                    openDetailFromRow()
+                    return@launch
+                }
+                val detail = repo.loadDetail(source.providerId, source.url)
+                val numbers = detail.episodes.mapIndexed { index, ep ->
+                    EpisodeNormalizer.display(detail.name, ep, index + 1).number
+                }
+                val matched = EpisodeMatcher.matchIndex(row.episodeNumber, row.episodeIndex, numbers)
+                val data = when {
+                    matched >= 0 -> detail.episodes[matched].data
+                    detail.episodes.isEmpty() -> detail.dataUrl
+                    else -> null
+                }
+                if (data == null) {
+                    openDetailFromRow()
+                    return@launch
+                }
+                val siblings = repo.siblingsOf(source.providerId, source.url)
+                val providerName = siblings.firstOrNull { it.providerId == source.providerId }?.providerName
+                    ?: repo.providersInfo().firstOrNull { it.id == source.providerId }?.name
+                    ?: source.providerId
+                PlayerSession.request = PlayerRequestFactory.build(
+                    detail = detail,
+                    providerId = source.providerId,
+                    providerName = providerName,
+                    data = data,
+                    siblings = siblings,
+                    posterUrl = group.primary.posterUrl ?: row.posterUrl,
+                    detailUrl = source.url,
+                )
+                PlayerSession.fixture = null
+                navController.navigate(ROUTE_PLAYER)
+            } catch (e: Exception) {
+                openDetailFromRow()
+            }
+        }
+    }
+
+    libraryNotice?.let { notice ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                LibraryRuntime.clearNotice(context)
+                libraryNotice = null
+            },
+            text = {
+                Text(
+                    text = if (notice == LibraryDatabase.NOTICE_RESTORED_FROM_BACKUP) {
+                        "Sebagian data koleksimu dipulihkan dari cadangan terakhir. " +
+                            "Beberapa perubahan terbaru mungkin tidak ikut pulih."
+                    } else {
+                        "Koleksi dan riwayatmu dimulai dari kosong karena data sebelumnya tidak bisa dipulihkan."
+                    },
+                    style = MovioType.Body,
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        LibraryRuntime.clearNotice(context)
+                        libraryNotice = null
+                    },
+                ) {
+                    Text(text = "Mengerti", style = MovioType.Label, color = MovioColors.Accent)
+                }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = MovioColors.Bg,
         bottomBar = {
@@ -206,6 +318,7 @@ fun MovioApp() {
                                 onOpenProvider = { goTo(Destination.Provider.route) },
                                 onOpenSearch = { goTo(Destination.Cari.route) },
                                 onPlayTitle = { playTitle(it) },
+                                onContinueClick = { playFromHistory(it) },
                             )
                         }
                     }
@@ -221,7 +334,22 @@ fun MovioApp() {
                             )
                         }
                     }
-                    composable(Destination.Koleksi.route) { KoleksiScreen { goTo(Destination.Beranda.route) } }
+                    composable(Destination.Koleksi.route) {
+                        KoleksiScreen(
+                            showAdult = filter.showAdult,
+                            onOpenBeranda = { goTo(Destination.Beranda.route) },
+                            onOpenTitle = { snapshot ->
+                                DetailLaunchStore.pending = snapshot
+                                openTitle(
+                                    snapshot.providerId ?: "",
+                                    snapshot.titleUrl ?: "",
+                                    snapshot.titleName,
+                                    snapshot.posterUrl,
+                                )
+                            },
+                            onContinueClick = { playFromHistory(it) },
+                        )
+                    }
                     composable(Destination.Provider.route) { ProviderScreen { goTo(Destination.Beranda.route) } }
                     composable(ROUTE_PENGATURAN) {
                         PengaturanScreen(

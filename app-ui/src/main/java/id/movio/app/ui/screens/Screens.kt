@@ -58,9 +58,11 @@ import androidx.compose.ui.unit.dp
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogReadiness
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.HomeOutcome
 import id.movio.app.data.SearchOutcome
+import id.movio.app.player.DetailLaunchSnapshot
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.runtime.RuntimeState
 import id.movio.app.runtime.RuntimeStatus
@@ -90,11 +92,16 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilter
 import id.movio.domain.CatalogFilterState
 import id.movio.domain.GroupedTitle
+import id.movio.domain.HistoryRow
+import id.movio.domain.LibraryFormat
 import id.movio.domain.LoadDeadlines
 import id.movio.domain.HomeRailData
 import id.movio.domain.PosterMachine
+import id.movio.domain.ResumePolicy
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
+import id.movio.domain.WatchStatus
+import id.movio.domain.WatchlistEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -157,11 +164,21 @@ fun BerandaScreen(
     onOpenProvider: () -> Unit,
     onOpenSearch: () -> Unit = {},
     onPlayTitle: (SourceTitle) -> Unit = {},
+    onContinueClick: (HistoryRow) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loadKey by remember { mutableIntStateOf(0) }
     var ui by remember { mutableStateOf<HomeUi>(HomeUi.Loading) }
+
+    // Rel Lanjutkan dibaca dari perpustakaan lokal: murah, tidak
+    // menunggu katalog, dan segar setiap ada penulisan posisi baru.
+    var continueRows by remember { mutableStateOf<List<HistoryRow>>(emptyList()) }
+    val libVersion by LibraryRuntime.version.collectAsState()
+    LaunchedEffect(libVersion, filter.showAdult) {
+        val rows = LibraryRuntime.read(context) { it.continueWatching(10) }
+        continueRows = rows.filter { it.kind != TitleKind.ADULT || filter.showAdult }
+    }
 
     LaunchedEffect(loadKey) {
         ui = HomeUi.Loading
@@ -291,6 +308,8 @@ fun BerandaScreen(
                                 onOpenTitle = onOpenTitle,
                                 onPlayTitle = onPlayTitle,
                                 onRetry = retryLoad,
+                                continueRows = continueRows,
+                                onContinueClick = onContinueClick,
                             )
                         }
                     }
@@ -310,6 +329,8 @@ private fun HomeContent(
     onOpenTitle: (SourceTitle) -> Unit,
     onPlayTitle: (SourceTitle) -> Unit,
     onRetry: () -> Unit,
+    continueRows: List<HistoryRow> = emptyList(),
+    onContinueClick: (HistoryRow) -> Unit = {},
 ) {
     val hero = rails.first().items.first()
     LazyColumn(
@@ -322,6 +343,11 @@ private fun HomeContent(
                 onPlay = { onPlayTitle(hero) },
                 onDetail = { onOpenTitle(hero) },
             )
+        }
+        if (continueRows.isNotEmpty()) {
+            item {
+                ContinueRail(rows = continueRows, onContinueClick = onContinueClick)
+            }
         }
         item {
             HomeFilterChips(
@@ -388,6 +414,102 @@ private fun HomeContent(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Rel Lanjutkan Menonton: rel pertama di bawah hero. Kartu lanskap
+ * dengan bilah kemajuan nyata (posisi/durasi tersimpan), label episode
+ * dan posisi, serta sisa waktu — semua dari baris riwayat persisten,
+ * tidak ada yang dikarang. Ketuk kartu = putar dari posisi tersimpan.
+ */
+@Composable
+private fun ContinueRail(rows: List<HistoryRow>, onContinueClick: (HistoryRow) -> Unit) {
+    Column(modifier = Modifier.padding(top = MovioSpacing.Xxl)) {
+        Text(
+            text = "Lanjutkan Menonton",
+            style = MovioType.Headline,
+            color = MovioColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding),
+        )
+        Spacer(modifier = Modifier.height(MovioSpacing.Md))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
+            horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
+        ) {
+            items(rows, key = { it.titleKey }) { row ->
+                ContinueCard(row = row, onClick = { onContinueClick(row) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(row: HistoryRow, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(216.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Box {
+            PosterImage(
+                title = row.titleName,
+                posterUrl = row.posterUrl,
+                year = row.year,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(121.dp),
+                forceCrop = true,
+            )
+            if (row.durationMs > 0L && row.positionMs > 0L) {
+                val fraction = (row.positionMs.toFloat() / row.durationMs.toFloat()).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .align(Alignment.BottomStart)
+                        .background(MovioColors.Line),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(3.dp)
+                            .background(MovioColors.Accent),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        Text(
+            text = row.titleName,
+            style = MovioType.Label,
+            color = MovioColors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val episodePart = if ((row.episodeCount ?: 0) > 1 || row.episodeIndex > 0 || row.episodeNumber != null) {
+            "Episode ${row.episodeNumber ?: (row.episodeIndex + 1)} · "
+        } else {
+            ""
+        }
+        Text(
+            text = episodePart + LibraryFormat.clock(row.positionMs),
+            style = MovioType.Caption,
+            color = MovioColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        LibraryFormat.remainingLabel(row.positionMs, row.durationMs)?.let { remaining ->
+            Text(
+                text = remaining,
+                style = MovioType.Caption,
+                color = MovioColors.Accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -835,30 +957,429 @@ private fun SearchIdleContent(
     }
 }
 
+/** Keadaan hapus yang bisa diurungkan, ditampilkan sebagai bar bawah Koleksi. */
+private sealed interface KoleksiUndo {
+    data class WatchlistRemoved(val entry: WatchlistEntry) : KoleksiUndo
+    data class HistoryRemoved(val titleKey: String, val titleName: String) : KoleksiUndo
+}
+
 /**
- * Koleksi: kepala sesuai desain + keadaan kosong yang jujur. Isi koleksi
- * (daftar tontonan & riwayat persisten) belum tersedia — layar ini
- * tidak menjanjikan aksi simpan yang belum ada, dan tanpa tab.
+ * Koleksi: dua tab — Watchlist dan Riwayat — dari perpustakaan lokal
+ * persisten. Entri dewasa disembunyikan saat saklar dewasa mati (data
+ * tidak dihapus). Entri yang sumbernya tidak lagi terdaftar dipisah ke
+ * kelompok Sumber Nonaktif dan tetap bisa dibuka ke Detail snapshot.
+ * Hapus selalu bisa diurungkan dari bar bawah.
  */
 @Composable
-fun KoleksiScreen(onOpenBeranda: () -> Unit) {
+fun KoleksiScreen(
+    showAdult: Boolean,
+    onOpenBeranda: () -> Unit,
+    onOpenTitle: (DetailLaunchSnapshot) -> Unit,
+    onContinueClick: (HistoryRow) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf(false) }
+    var watchlist by remember { mutableStateOf<List<WatchlistEntry>>(emptyList()) }
+    var statuses by remember { mutableStateOf<Map<String, WatchStatus>>(emptyMap()) }
+    var history by remember { mutableStateOf<List<HistoryRow>>(emptyList()) }
+    var activeProviderIds by remember { mutableStateOf<Set<String>?>(null) }
+    var undo by remember { mutableStateOf<KoleksiUndo?>(null) }
+    val libVersion by LibraryRuntime.version.collectAsState()
+
+    LaunchedEffect(libVersion, showAdult) {
+        val data = LibraryRuntime.read(context) { repo ->
+            val wl = repo.watchlist()
+            Triple(
+                wl,
+                wl.associate { it.titleKey to repo.watchStatus(it.titleKey) },
+                repo.historyTitles(),
+            )
+        }
+        watchlist = data.first.filter { it.kind != TitleKind.ADULT || showAdult }
+        statuses = data.second
+        history = data.third.filter { it.kind != TitleKind.ADULT || showAdult }
+        loaded = true
+    }
+    LaunchedEffect(Unit) {
+        activeProviderIds = runCatching {
+            CatalogRuntime.repository(context).providersInfo().map { it.id }.toSet()
+        }.getOrNull()
+    }
+    LaunchedEffect(undo) {
+        if (undo != null) {
+            delay(5_000)
+            undo = null
+        }
+    }
+
+    fun removeWatchlist(entry: WatchlistEntry) {
+        scope.launch {
+            LibraryRuntime.read(context) { it.removeFromWatchlist(entry.titleKey) }
+            undo = KoleksiUndo.WatchlistRemoved(entry)
+        }
+    }
+
+    fun removeHistory(row: HistoryRow) {
+        scope.launch {
+            LibraryRuntime.read(context) { it.deleteHistoryTitle(row.titleKey) }
+            undo = KoleksiUndo.HistoryRemoved(row.titleKey, row.titleName)
+        }
+    }
+
+    fun performUndo() {
+        val current = undo ?: return
+        undo = null
+        scope.launch {
+            LibraryRuntime.read(context) { repo ->
+                when (current) {
+                    is KoleksiUndo.WatchlistRemoved -> repo.restoreWatchlistEntry(current.entry)
+                    is KoleksiUndo.HistoryRemoved -> repo.undoDeleteHistoryTitle(current.titleKey)
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
             Text(text = "Koleksi", style = MovioType.Display, color = MovioColors.TextPrimary)
-            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-            Text(
-                text = "Daftar tontonan dan riwayat putarmu akan tersimpan di sini.",
-                style = MovioType.Body,
-                color = MovioColors.TextSecondary,
+            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+            Row(horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm)) {
+                MovioFilterChip(label = "Watchlist", selected = tab == 0, onClick = { tab = 0 })
+                MovioFilterChip(label = "Riwayat", selected = tab == 1, onClick = { tab = 1 })
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                !loaded -> Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
+                    PosterSkeleton(modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    PosterSkeleton(modifier = Modifier.fillMaxWidth())
+                }
+                tab == 0 -> WatchlistTab(
+                    entries = watchlist,
+                    statuses = statuses,
+                    activeProviderIds = activeProviderIds,
+                    onOpenTitle = onOpenTitle,
+                    onRemove = ::removeWatchlist,
+                    onOpenBeranda = onOpenBeranda,
+                )
+                else -> HistoryTab(
+                    rows = history,
+                    activeProviderIds = activeProviderIds,
+                    onOpenTitle = onOpenTitle,
+                    onContinueClick = onContinueClick,
+                    onRemove = ::removeHistory,
+                    onOpenBeranda = onOpenBeranda,
+                )
+            }
+        }
+        undo?.let { current ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MovioColors.SurfaceRaised)
+                    .padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when (current) {
+                        is KoleksiUndo.WatchlistRemoved -> "Dihapus dari watchlist."
+                        is KoleksiUndo.HistoryRemoved -> "Riwayat “${current.titleName}” dihapus."
+                    },
+                    style = MovioType.BodySmall,
+                    color = MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = ::performUndo) {
+                    Text(text = "Urungkan", style = MovioType.Label, color = MovioColors.Accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchlistTab(
+    entries: List<WatchlistEntry>,
+    statuses: Map<String, WatchStatus>,
+    activeProviderIds: Set<String>?,
+    onOpenTitle: (DetailLaunchSnapshot) -> Unit,
+    onRemove: (WatchlistEntry) -> Unit,
+    onOpenBeranda: () -> Unit,
+) {
+    if (entries.isEmpty()) {
+        EmptyState(
+            title = "Belum ada yang disimpan",
+            message = "Ketuk Simpan pada halaman judul untuk menyimpannya di sini. Judul yang kamu simpan " +
+                "akan tetap ada di sini, bahkan setelah aplikasi ditutup.",
+            actionLabel = "Jelajahi Beranda",
+            onAction = onOpenBeranda,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val (available, inactive) = if (activeProviderIds == null) {
+        entries to emptyList()
+    } else {
+        entries.partition { it.providerId == null || it.providerId in activeProviderIds }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
+    ) {
+        items(available, key = { it.titleKey }) { entry ->
+            WatchlistRow(
+                entry = entry,
+                status = statuses[entry.titleKey] ?: WatchStatus.NotWatched,
+                sourceInactive = false,
+                onOpenTitle = onOpenTitle,
+                onRemove = onRemove,
             )
         }
-        EmptyState(
-            title = "Koleksimu masih kosong",
-            message = "Belum ada judul yang tersimpan. Jelajahi katalog di Beranda untuk menemukan tontonanmu.",
-            actionLabel = "Buka Beranda",
-            onAction = onOpenBeranda,
-            modifier = Modifier.weight(1f),
+        if (inactive.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xl))
+                Text(text = "Sumber Nonaktif", style = MovioType.Headline, color = MovioColors.TextPrimary)
+                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            }
+            items(inactive, key = { it.titleKey }) { entry ->
+                WatchlistRow(
+                    entry = entry,
+                    status = statuses[entry.titleKey] ?: WatchStatus.NotWatched,
+                    sourceInactive = true,
+                    onOpenTitle = onOpenTitle,
+                    onRemove = onRemove,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchlistRow(
+    entry: WatchlistEntry,
+    status: WatchStatus,
+    sourceInactive: Boolean,
+    onOpenTitle: (DetailLaunchSnapshot) -> Unit,
+    onRemove: (WatchlistEntry) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                onOpenTitle(
+                    DetailLaunchSnapshot(
+                        titleKey = entry.titleKey,
+                        titleName = entry.titleName,
+                        kind = entry.kind,
+                        year = entry.year,
+                        posterUrl = entry.posterUrl,
+                        providerId = entry.providerId,
+                        titleUrl = entry.titleUrl,
+                    ),
+                )
+            }
+            .padding(vertical = MovioSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PosterImage(
+            title = entry.titleName,
+            posterUrl = entry.posterUrl,
+            year = entry.year,
+            modifier = Modifier
+                .width(56.dp)
+                .height(84.dp),
         )
+        Spacer(modifier = Modifier.width(MovioSpacing.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.titleName,
+                style = MovioType.Label,
+                color = MovioColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                kindLabel(entry.kind).ifEmpty { null },
+                entry.year?.toString(),
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    style = MovioType.Caption,
+                    color = MovioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = when {
+                    sourceInactive -> "Sumber tidak aktif"
+                    status is WatchStatus.NotWatched -> "Belum ditonton"
+                    status is WatchStatus.Finished -> "Selesai"
+                    status is WatchStatus.Watching ->
+                        "Sedang ditonton" + (status.episodeLabel?.let { " · $it" } ?: "")
+                    else -> ""
+                },
+                style = MovioType.Caption,
+                color = if (sourceInactive) MovioColors.Warning else MovioColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { onRemove(entry) }) {
+            Icon(
+                imageVector = CloseIcon,
+                contentDescription = "Hapus “${entry.titleName}” dari watchlist",
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryTab(
+    rows: List<HistoryRow>,
+    activeProviderIds: Set<String>?,
+    onOpenTitle: (DetailLaunchSnapshot) -> Unit,
+    onContinueClick: (HistoryRow) -> Unit,
+    onRemove: (HistoryRow) -> Unit,
+    onOpenBeranda: () -> Unit,
+) {
+    if (rows.isEmpty()) {
+        EmptyState(
+            title = "Belum ada riwayat tontonan",
+            message = "Judul yang kamu tonton akan muncul di sini, lengkap dengan posisi terakhirmu, " +
+                "supaya kamu bisa melanjutkannya kapan saja.",
+            actionLabel = "Jelajahi Beranda",
+            onAction = onOpenBeranda,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val (available, inactive) = if (activeProviderIds == null) {
+        rows to emptyList()
+    } else {
+        rows.partition { it.providerId in activeProviderIds }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = MovioSpacing.ScreenPadding),
+    ) {
+        items(available, key = { it.titleKey }) { row ->
+            HistoryRowView(
+                row = row,
+                sourceInactive = false,
+                onOpenTitle = onOpenTitle,
+                onContinueClick = onContinueClick,
+                onRemove = onRemove,
+            )
+        }
+        if (inactive.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xl))
+                Text(text = "Sumber Nonaktif", style = MovioType.Headline, color = MovioColors.TextPrimary)
+                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            }
+            items(inactive, key = { it.titleKey }) { row ->
+                HistoryRowView(
+                    row = row,
+                    sourceInactive = true,
+                    onOpenTitle = onOpenTitle,
+                    onContinueClick = onContinueClick,
+                    onRemove = onRemove,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRowView(
+    row: HistoryRow,
+    sourceInactive: Boolean,
+    onOpenTitle: (DetailLaunchSnapshot) -> Unit,
+    onContinueClick: (HistoryRow) -> Unit,
+    onRemove: (HistoryRow) -> Unit,
+) {
+    val resumable = ResumePolicy.isResumable(row.positionMs, row.finished)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                onOpenTitle(
+                    DetailLaunchSnapshot(
+                        titleKey = row.titleKey,
+                        titleName = row.titleName,
+                        kind = row.kind,
+                        year = row.year,
+                        posterUrl = row.posterUrl,
+                        providerId = row.providerId,
+                        titleUrl = row.titleUrl,
+                    ),
+                )
+            }
+            .padding(vertical = MovioSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PosterImage(
+            title = row.titleName,
+            posterUrl = row.posterUrl,
+            year = row.year,
+            modifier = Modifier
+                .width(56.dp)
+                .height(84.dp),
+        )
+        Spacer(modifier = Modifier.width(MovioSpacing.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = row.titleName,
+                style = MovioType.Label,
+                color = MovioColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val episodePart = if ((row.episodeCount ?: 0) > 1 || row.episodeIndex > 0 || row.episodeNumber != null) {
+                "Episode ${row.episodeNumber ?: (row.episodeIndex + 1)} · "
+            } else {
+                ""
+            }
+            Text(
+                text = when {
+                    sourceInactive -> "Sumber tidak aktif"
+                    row.finished -> "Selesai"
+                    else -> episodePart + LibraryFormat.clock(row.positionMs) +
+                        (LibraryFormat.remainingLabel(row.positionMs, row.durationMs)?.let { " · $it" } ?: "")
+                },
+                style = MovioType.Caption,
+                color = if (sourceInactive) MovioColors.Warning else MovioColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "dari ${row.providerName}",
+                style = MovioType.Caption,
+                color = MovioColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (resumable && !sourceInactive) {
+                TextButton(onClick = { onContinueClick(row) }) {
+                    Text(text = "Lanjutkan", style = MovioType.Label, color = MovioColors.Accent)
+                }
+            }
+        }
+        IconButton(onClick = { onRemove(row) }) {
+            Icon(
+                imageVector = CloseIcon,
+                contentDescription = "Hapus riwayat “${row.titleName}”",
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

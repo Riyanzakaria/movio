@@ -55,11 +55,19 @@ object TitleGrouper {
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
+    /** Kunci identitas satu judul lintas sumber: nama bersih | jenis | tahun. */
+    fun keyFor(name: String, kind: TitleKind, year: Int?): String =
+        "${normalizeTitle(name)}|${kind.name}|${year?.toString() ?: "null"}"
+
+    /** Kunci serial: seperti kunci judul tetapi tanpa tahun, supaya musim dan varian tahun berbagi satu ingatan. */
+    fun seriesKeyFor(name: String, kind: TitleKind): String =
+        "${normalizeTitle(name)}|${kind.name}"
+
     // Gabung konservatif: tahun null hanya bergabung dengan tahun null.
     fun group(items: List<SourceTitle>): List<GroupedTitle> {
         val byKey = LinkedHashMap<String, MutableList<SourceTitle>>()
         for (item in items) {
-            val key = "${normalizeTitle(item.name)}|${item.kind.name}|${item.year?.toString() ?: "null"}"
+            val key = keyFor(item.name, item.kind, item.year)
             byKey.getOrPut(key) { mutableListOf() } += item
         }
         return byKey.map { (key, sources) ->

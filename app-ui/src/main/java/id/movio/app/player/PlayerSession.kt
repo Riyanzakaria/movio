@@ -23,8 +23,18 @@ data class PlayerRequest(
     val siblings: List<SourceTitle> = emptyList(),
     val posterUrl: String? = null,
     val detailUrl: String = "",
+    // Identitas judul untuk perpustakaan lokal: kunci judul & serial,
+    // jenis, tahun, dan nomor episode hasil normalisasi per indeks.
+    val titleKey: String = "",
+    val seriesKey: String = "",
+    val kind: id.movio.domain.TitleKind = id.movio.domain.TitleKind.OTHER,
+    val year: Int? = null,
+    val episodeNumbers: List<Int?> = emptyList(),
 ) {
     val positionKeySeed: Int? get() = if (episodeIndex >= 0) episodeIndex else null
+
+    /** Nomor episode hasil normalisasi pada indeks ini, bila terbaca. */
+    fun episodeNumberAt(index: Int): Int? = episodeNumbers.getOrNull(index)
 }
 
 /** Putar langsung satu URL — hanya untuk bangku uji build debug. */

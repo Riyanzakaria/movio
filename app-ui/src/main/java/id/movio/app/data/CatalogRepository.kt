@@ -256,6 +256,26 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         return emptyList()
     }
 
+    /** Grup judul berkunci identitas ini dari ingatan Beranda/Cari terakhir, bila ada. */
+    fun groupFor(titleKey: String): GroupedTitle? {
+        lastSearchGroups.firstOrNull { it.key == titleKey }?.let { return it }
+        if (lastHomeItems.isNotEmpty()) {
+            return TitleGrouper.group(lastHomeItems).firstOrNull { it.key == titleKey }
+        }
+        return null
+    }
+
+    /** Grup judul dengan nama ternormalisasi yang sama, dari ingatan Beranda/Cari terakhir. */
+    fun groupByName(name: String): GroupedTitle? {
+        val wanted = TitleGrouper.normalizeTitle(name)
+        lastSearchGroups.firstOrNull { TitleGrouper.normalizeTitle(it.primary.name) == wanted }?.let { return it }
+        if (lastHomeItems.isNotEmpty()) {
+            return TitleGrouper.group(lastHomeItems)
+                .firstOrNull { TitleGrouper.normalizeTitle(it.primary.name) == wanted }
+        }
+        return null
+    }
+
     suspend fun providersInfo(): List<ProviderInfo> = withContext(Dispatchers.IO) { client.providersInfo() }
 
     private fun parseSections(p: ProviderInfo, body: JSONObject): List<HomeRailData> {

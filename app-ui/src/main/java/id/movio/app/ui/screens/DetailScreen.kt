@@ -31,10 +31,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +49,13 @@ import androidx.compose.ui.unit.dp
 import id.movio.app.data.CatalogReadiness
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.CompanionCallException
+import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.SubtitleProbe
 import id.movio.app.data.UserFacingError
+import id.movio.app.player.DetailLaunchStore
 import id.movio.app.player.PlayerRequestFactory
 import id.movio.app.ui.components.AlertIcon
+import id.movio.app.ui.components.BookmarkIcon
 import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PosterImage
@@ -60,11 +65,20 @@ import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.EpisodeMatcher
 import id.movio.domain.EpisodeNormalizer
+import id.movio.domain.HistoryRow
+import id.movio.domain.LibraryFormat
 import id.movio.domain.LoadDeadlines
+import id.movio.domain.ResumePolicy
 import id.movio.domain.SourceTitle
 import id.movio.domain.SubtitleState
 import id.movio.domain.TitleDetailData
+import id.movio.domain.TitleGrouper
+import id.movio.domain.TitleKind
+import id.movio.domain.WatchlistEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private sealed interface DetailUi {
     data object Loading : DetailUi
@@ -74,6 +88,9 @@ private sealed interface DetailUi {
         val siblings: List<SourceTitle>,
     ) : DetailUi
     data class Failed(val reason: String, val empty: Boolean) : DetailUi
+
+    /** Sumber terakhir judul ini tidak lagi terdaftar: tampilkan snapshot + jalan keluar. */
+    data class Nonaktif(val alternative: SourceTitle?) : DetailUi
 }
 
 private sealed interface ProbeUi {
@@ -101,12 +118,36 @@ fun DetailScreen(
     onPlay: (id.movio.app.player.PlayerRequest) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf(providerId to url) }
     var loadKey by remember { mutableIntStateOf(0) }
     var ui by remember { mutableStateOf<DetailUi>(DetailUi.Loading) }
     var selectedData by remember { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<ProbeUi>(ProbeUi.Idle) }
     var synopsisExpanded by remember(source) { mutableStateOf(false) }
+    // Keadaan perpustakaan untuk judul yang sedang dimuat: kunci
+    // identitasnya diketahui sesudah detail tiba; snapshot peluncuran
+    // (dari Koleksi) memberi konteks sebelum itu.
+    val launchSnapshot = remember(providerId, url) { DetailLaunchStore.matching(providerId, url) }
+    var saved by remember { mutableStateOf(false) }
+    var rememberedProviderId by remember { mutableStateOf<String?>(null) }
+    var historyRows by remember { mutableStateOf<List<HistoryRow>>(emptyList()) }
+    val libVersion by LibraryRuntime.version.collectAsState()
+
+    fun loadLibraryState(key: String, seriesKey: String, kind: TitleKind) {
+        scope.launch {
+            val state = LibraryRuntime.read(context) { repo ->
+                Triple(
+                    repo.isWatchlisted(key),
+                    repo.resolveTaste(key, seriesKey, kind).providerId,
+                    repo.historyForTitle(key),
+                )
+            }
+            saved = state.first
+            rememberedProviderId = state.second
+            historyRows = state.third
+        }
+    }
 
     LaunchedEffect(source, loadKey) {
         ui = DetailUi.Loading
@@ -132,10 +173,26 @@ fun DetailScreen(
             // Sama seperti Beranda: kegagalan muatan memicu pemulihan
             // runtime, bukan hanya menampilkan keadaan gagal.
             id.movio.app.runtime.RuntimeRecovery.requestRecovery(context)
-            DetailUi.Failed(
-                reason = UserFacingError.message(e, "Detail belum bisa dimuat."),
-                empty = (e as? CompanionCallException)?.code == "EMPTY_DETAIL",
-            )
+            // Sumber yang tidak lagi terdaftar bukanlah kegagalan muat
+            // biasa: judul ini dikenal dari perpustakaan, sumbernya saja
+            // yang sudah tidak aktif — tampilkan keadaan khususnya.
+            val repo = CatalogRuntime.repository(context)
+            val registered = runCatching {
+                repo.providersInfo().any { it.id == source.first }
+            }.getOrDefault(true)
+            if (!registered) {
+                val alternative = launchSnapshot?.let { snap ->
+                    repo.groupFor(snap.titleKey)?.sources?.firstOrNull { it.providerId != source.first }
+                        ?: repo.groupByName(snap.titleName)?.sources?.firstOrNull { it.providerId != source.first }
+                } ?: repo.siblingsOf(source.first, source.second)
+                    .firstOrNull { it.providerId != source.first }
+                DetailUi.Nonaktif(alternative)
+            } else {
+                DetailUi.Failed(
+                    reason = UserFacingError.message(e, "Detail belum bisa dimuat."),
+                    empty = (e as? CompanionCallException)?.code == "EMPTY_DETAIL",
+                )
+            }
         }
     }
 
@@ -196,11 +253,108 @@ fun DetailScreen(
                 Text(text = "Kembali", style = MovioType.Label, color = MovioColors.TextSecondary)
             }
         }
+        is DetailUi.Nonaktif -> {
+            val snapshot = launchSnapshot
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
+            ) {
+                item {
+                    DetailBackdrop(
+                        title = snapshot?.titleName ?: title,
+                        posterUrl = posterUrl,
+                        year = snapshot?.year,
+                        canPlay = false,
+                        onBack = onBack,
+                        onPlay = {},
+                    )
+                }
+                item {
+                    Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+                        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                        Text(
+                            text = snapshot?.titleName ?: title,
+                            style = MovioType.Display,
+                            color = MovioColors.TextPrimary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOfNotNull(
+                            snapshot?.year?.toString(),
+                            snapshot?.let { kindLabel(it.kind).ifEmpty { null } },
+                        ).joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                            Text(
+                                text = meta,
+                                style = MovioType.BodySmall,
+                                color = MovioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                        Text(
+                            text = "Sumber terakhir judul ini sedang tidak aktif, jadi daftar episode dan " +
+                                "tombol putarnya belum bisa ditampilkan. Judul ini tetap tersimpan di " +
+                                "koleksimu dan bisa dibuka lagi begitu sumbernya aktif kembali.",
+                            style = MovioType.Body,
+                            color = MovioColors.TextSecondary,
+                        )
+                        if (s.alternative != null) {
+                            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+                            Button(
+                                onClick = { source = s.alternative.providerId to s.alternative.url },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MovioColors.Accent,
+                                    contentColor = MovioColors.OnAccent,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                            ) {
+                                Text(text = "Coba Sumber Lain", style = MovioType.Label)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                        TextButton(onClick = onBack) {
+                            Text(text = "Kembali", style = MovioType.Label, color = MovioColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
         is DetailUi.Loaded -> {
             val detail = s.detail
             val playData = selectedData
             val selectedIndex = detail.episodes.indexOfFirst { it.data == playData }
+            val titleKey = TitleGrouper.keyFor(detail.name, detail.kind, detail.year)
+            val seriesKey = TitleGrouper.seriesKeyFor(detail.name, detail.kind)
+            val cleanedName = id.movio.domain.TitleNameCleaner.clean(detail.name).name
+            LaunchedEffect(titleKey, libVersion) {
+                loadLibraryState(titleKey, seriesKey, detail.kind)
+            }
+            LaunchedEffect(titleKey) {
+                // Poster/nama tersimpan disegarkan dari sumber hidup yang
+                // baru saja menjawab — snapshot lama tidak dibiarkan basi.
+                runCatching {
+                    LibraryRuntime.read(context) { it.refreshSnapshots(titleKey, cleanedName, posterUrl) }
+                }
+            }
             val playWith: (String) -> Unit = { data ->
+                // Memutar dari sumber ini adalah pilihan sumber yang
+                // eksplisit: catat ke ingatan selera judul ini.
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        LibraryRuntime.repository(context).recordTasteChoice(
+                            titleKey = titleKey,
+                            seriesKey = seriesKey,
+                            isSeries = detail.kind == TitleKind.SERIES || detail.kind == TitleKind.ANIME ||
+                                detail.kind == TitleKind.ASIAN_DRAMA || detail.kind == TitleKind.CARTOON,
+                            providerId = source.first,
+                        )
+                    }
+                }
                 onPlay(
                     PlayerRequestFactory.build(
                         detail = detail,
@@ -214,6 +368,29 @@ fun DetailScreen(
                 )
             }
             val play: () -> Unit = { if (playData != null) playWith(playData) }
+            val toggleSave: () -> Unit = {
+                scope.launch {
+                    LibraryRuntime.read(context) { repo ->
+                        if (saved) {
+                            repo.removeFromWatchlist(titleKey)
+                        } else {
+                            repo.addToWatchlist(
+                                WatchlistEntry(
+                                    titleKey = titleKey,
+                                    titleName = cleanedName,
+                                    kind = detail.kind,
+                                    year = detail.year,
+                                    posterUrl = posterUrl,
+                                    providerId = source.first,
+                                    titleUrl = source.second,
+                                    addedSeq = 0L,
+                                ),
+                            )
+                        }
+                    }
+                    saved = !saved
+                }
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = MovioSpacing.Xxl),
@@ -290,6 +467,25 @@ fun DetailScreen(
                                 color = MovioColors.TextSecondary,
                             )
                         }
+                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                        Button(
+                            onClick = toggleSave,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (saved) MovioColors.Accent else MovioColors.SurfaceRaised,
+                                contentColor = if (saved) MovioColors.OnAccent else MovioColors.TextPrimary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                        ) {
+                            Icon(
+                                imageVector = BookmarkIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
+                            Text(text = if (saved) "Tersimpan" else "Simpan", style = MovioType.Label)
+                        }
                     }
                 }
                 val plot = detail.plot
@@ -344,6 +540,7 @@ fun DetailScreen(
                                 SourceCard(
                                     sibling = sib,
                                     active = sib.providerId == source.first && sib.url == source.second,
+                                    remembered = sib.providerId == rememberedProviderId,
                                     onClick = { source = sib.providerId to sib.url },
                                 )
                             }
@@ -381,12 +578,30 @@ fun DetailScreen(
                         }
                     }
                     itemsIndexed(detail.episodes, key = { index, ep -> "$index|${ep.data}" }) { index, ep ->
+                        val epNumber = EpisodeNormalizer.display(
+                            seriesName = detail.name,
+                            episode = ep,
+                            fallbackNumber = index + 1,
+                        ).number
+                        val epRow = (
+                            historyRows.firstOrNull { it.episodeNumber != null && it.episodeNumber == epNumber }
+                                ?: historyRows.firstOrNull { it.episodeIndex == index }
+                            )?.takeIf { EpisodeMatcher.positionApplies(it.episodeNumber, epNumber) }
+                        val epStatus = when {
+                            epRow == null -> null
+                            epRow.finished -> "Selesai" to true
+                            ResumePolicy.isResumable(epRow.positionMs, finished = false) ->
+                                "Dilanjutkan dari ${LibraryFormat.clock(epRow.positionMs)}" to false
+                            else -> null
+                        }
                         EpisodeRow(
                             detail = detail,
                             episode = ep,
                             index = index,
                             selected = ep.data == selectedData,
                             seriesPosterUrl = posterUrl,
+                            statusText = epStatus?.first,
+                            statusDone = epStatus?.second == true,
                             onClick = {
                                 selectedData = ep.data
                                 playWith(ep.data)
@@ -479,7 +694,7 @@ private fun DetailBackdrop(
 
 /** Kartu satu sumber: yang terpilih berbingkai koral dengan label "Dipakai"; ketuk = ganti sumber langsung. */
 @Composable
-private fun SourceCard(sibling: SourceTitle, active: Boolean, onClick: () -> Unit) {
+private fun SourceCard(sibling: SourceTitle, active: Boolean, remembered: Boolean = false, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(180.dp)
@@ -517,6 +732,9 @@ private fun SourceCard(sibling: SourceTitle, active: Boolean, onClick: () -> Uni
         if (active) {
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
             Text(text = "Dipakai", style = MovioType.Label, color = MovioColors.Accent)
+        } else if (remembered) {
+            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+            Text(text = "Terakhir dipakai", style = MovioType.Label, color = MovioColors.TextSecondary)
         }
     }
 }
@@ -539,6 +757,8 @@ private fun EpisodeRow(
     index: Int,
     selected: Boolean,
     seriesPosterUrl: String?,
+    statusText: String? = null,
+    statusDone: Boolean = false,
     onClick: () -> Unit,
 ) {
     val display = EpisodeNormalizer.display(
@@ -587,6 +807,16 @@ private fun EpisodeRow(
                     text = "Episode $number",
                     style = MovioType.Body,
                     color = if (selected) MovioColors.Accent else MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (statusText != null) {
+                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+                Text(
+                    text = statusText,
+                    style = MovioType.Caption,
+                    color = if (statusDone) MovioColors.Success else MovioColors.Accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

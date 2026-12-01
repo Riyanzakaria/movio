@@ -26,11 +26,23 @@ object PlayerRequestFactory {
         detailUrl: String,
     ): PlayerRequest {
         val epIndex = detail.episodes.indexOfFirst { it.data == data }
+        val cleanedName = id.movio.domain.TitleNameCleaner.clean(detail.name).name
         return PlayerRequest(
-            title = id.movio.domain.TitleNameCleaner.clean(detail.name).name,
+            title = cleanedName,
             providerId = providerId,
             providerName = providerName,
             data = data,
+            titleKey = id.movio.domain.TitleGrouper.keyFor(detail.name, detail.kind, detail.year),
+            seriesKey = id.movio.domain.TitleGrouper.seriesKeyFor(detail.name, detail.kind),
+            kind = detail.kind,
+            year = detail.year,
+            episodeNumbers = detail.episodes.mapIndexed { index, ep ->
+                id.movio.domain.EpisodeNormalizer.display(
+                    seriesName = detail.name,
+                    episode = ep,
+                    fallbackNumber = index + 1,
+                ).number
+            },
             episodeLabel = if (epIndex >= 0) {
                 // Label lewat normalizer yang sama dengan daftar episode di
                 // Detail: nomor diekstrak, pengulangan nama seri dan sufiks

@@ -66,6 +66,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
+import id.movio.app.data.LibraryRepository
+import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.PosterArt
 import id.movio.app.player.LinkRacer
@@ -78,12 +80,19 @@ import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.EpisodeMatcher
+import id.movio.domain.EpisodeNormalizer
 import id.movio.domain.LinkOrdering
 import id.movio.domain.PlaybackEligibility
 import id.movio.domain.ResolvedStreams
+import id.movio.domain.ResolvedTaste
 import id.movio.domain.SourceTitle
 import id.movio.domain.StreamLink
 import id.movio.domain.SubtitleTrack
+import id.movio.domain.TasteResolver
+import id.movio.domain.TasteValues
+import id.movio.domain.TitleKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -180,6 +189,14 @@ fun PlayerScreen(onBack: () -> Unit) {
     var coachVisible by remember { mutableStateOf(false) }
     var ambient by remember { mutableStateOf(MovioColors.Bg) }
     var note by remember { mutableStateOf<String?>(null) }
+    // Perpustakaan lokal: ingatan selera judul ini, posisi persisten
+    // episode berjalan, dan nomor episode sumber yang sedang aktif
+    // (berubah saat ganti sumber menyesuaikan penomoran sumber tujuan).
+    var taste by remember { mutableStateOf<ResolvedTaste?>(null) }
+    var persistentResumeMs by remember { mutableLongStateOf(0L) }
+    var qualityTouched by remember { mutableStateOf(false) }
+    var saveNoteShown by remember { mutableStateOf(false) }
+    var currentNumbers by remember { mutableStateOf(request?.episodeNumbers ?: emptyList()) }
 
     val engine = remember { EngineState() }
     val player = remember {
@@ -197,10 +214,84 @@ fun PlayerScreen(onBack: () -> Unit) {
     val hasPrev = episodeIndex > 0
     val positionKey = PlayerSession.positions.key(title, if (episodeIndex >= 0) episodeIndex else null, currentData)
     val resumeMs = if (fixture != null) 0L else PlayerSession.positions.get(positionKey)
+    // Resume efektif: sesi berjalan lebih dulu (paling segar), lalu
+    // posisi persisten perpustakaan — yang selamat dari proses mati.
+    val effectiveResumeMs = if (resumeMs > 0L) resumeMs else persistentResumeMs
+
+    // Selera teringat + posisi persisten episode ini, dibaca ulang tiap
+    // pindah episode: keduanya keputusan perpustakaan, bukan tebakan UI.
+    LaunchedEffect(request?.titleKey, episodeIndex) {
+        if (fixture != null || request == null) return@LaunchedEffect
+        val req = request
+        taste = LibraryRuntime.read(context) { it.resolveTaste(req.titleKey, req.seriesKey, req.kind) }
+        persistentResumeMs = LibraryRuntime.read(context) {
+            it.resumePositionMs(req.titleKey, currentNumbers.getOrNull(episodeIndex), episodeIndex)
+        }
+    }
+
+    /**
+     * Tulis posisi ke perpustakaan persisten. Kegagalan simpan tidak
+     * menghentikan putar; penyimpanan penuh disampaikan sekali per
+     * sesi dengan kalimat manusia lewat catatan layar.
+     */
+    fun persistPosition(forceFinished: Boolean = false) {
+        if (fixture != null || request == null) return
+        val req = request
+        val record = LibraryRepository.PlayRecord(
+            titleKey = req.titleKey,
+            titleName = req.title,
+            kind = req.kind,
+            year = req.year,
+            posterUrl = req.posterUrl,
+            episodeIndex = if (episodeIndex >= 0) episodeIndex else 0,
+            episodeNumber = currentNumbers.getOrNull(episodeIndex),
+            episodeCount = req.episodes.size.takeIf { it > 0 },
+            providerId = providerId,
+            providerName = providerName,
+            titleUrl = req.detailUrl.ifEmpty { null },
+            episodeData = currentData,
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            durationMs = player.duration.coerceAtLeast(0),
+            forceFinished = forceFinished,
+        )
+        scope.launch(Dispatchers.IO) {
+            try {
+                LibraryRuntime.repository(context).recordPosition(record)
+            } catch (e: android.database.sqlite.SQLiteFullException) {
+                if (!saveNoteShown) {
+                    saveNoteShown = true
+                    note = "Posisi tontonan tidak tersimpan karena penyimpanan penuh."
+                }
+            } catch (e: Exception) {
+                Log.w(TAG_PLAYER, "simpan posisi persisten gagal: ${e.message}")
+            }
+        }
+    }
+
+    /** Catat pilihan eksplisit pengguna ke ingatan selera (judul + serial bila serial). */
+    fun recordTaste(subtitleLang: String? = null, quality: Int? = null, providerId: String? = null) {
+        if (fixture != null || request == null) return
+        val req = request
+        val isSeries = req.kind == TitleKind.SERIES || req.kind == TitleKind.ANIME ||
+            req.kind == TitleKind.ASIAN_DRAMA || req.kind == TitleKind.CARTOON
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                LibraryRuntime.repository(context).recordTasteChoice(
+                    titleKey = req.titleKey,
+                    seriesKey = req.seriesKey,
+                    isSeries = isSeries,
+                    subtitleLang = subtitleLang,
+                    quality = quality,
+                    providerId = providerId,
+                )
+            }
+        }
+    }
 
     fun savePosition() {
         if (fixture == null && phase == PlayPhase.Playing) {
             PlayerSession.positions.save(positionKey, player.currentPosition)
+            persistPosition()
         }
     }
 
@@ -245,7 +336,7 @@ fun PlayerScreen(onBack: () -> Unit) {
         engine.firstFrameAtMs = 0L
         engine.rebufferedAfterFirstFrame = false
         engine.stabilityLogged = false
-        val subtitle = if (subtitleTouched) selectedSubtitle else defaultSubtitle(resolved)
+        val subtitle = if (subtitleTouched) selectedSubtitle else defaultSubtitle(resolved, taste)
         if (!subtitleTouched) selectedSubtitle = subtitle
         val factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactoryFor(link))
         player.setMediaSource(factory.createMediaSource(mediaItemFor(link, subtitle)))
@@ -269,6 +360,19 @@ fun PlayerScreen(onBack: () -> Unit) {
         if (engine.candidates.size > 1) {
             engine.candidates = LinkRacer.race(engine.candidates)
         }
+        // Kualitas teringat menang atas urutan balapan — balapan tetap
+        // memilih server di dalam kualitas itu, karena kandidat yang
+        // dipindah ke depan adalah yang tercepat di kualitasnya.
+        // Pilihan eksplisit sesi ini tidak ditimpa ingatan.
+        val rememberedQuality = taste?.quality
+        if (!qualityTouched && rememberedQuality != null) {
+            val idx = engine.candidates.indexOfFirst { it.quality == rememberedQuality }
+            if (idx > 0) {
+                val reordered = engine.candidates.toMutableList()
+                reordered.add(0, reordered.removeAt(idx))
+                engine.candidates = reordered
+            }
+        }
         playCandidate(0, resume)
     }
 
@@ -291,28 +395,50 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
     }
 
-    fun switchToSibling(sibling: SourceTitle, resume: Long) {
-        engine.triedSources += sibling.providerId
-        providerId = sibling.providerId
-        providerName = sibling.providerName
-        engine.sourceName = sibling.providerName
-        phase = PlayPhase.Resolving
+    /**
+     * Ganti sumber dengan pencocokan nomor episode: episode yang sama
+     * dicari di sumber tujuan lewat nomor hasil normalisasi, lalu
+     * indeks, dan TIDAK PERNAH ditebak. Padanan tidak ada = untuk
+     * pilihan eksplisit, putar lama dibiarkan berjalan dan pengguna
+     * diberi tahu; untuk fallback otomatis (putar lama sudah gagal),
+     * keadaannya gagal seperti sebelumnya. Pergantian keadaan hanya
+     * dikomit sesudah padanan terbukti ada. Hanya pilihan eksplisit
+     * yang dicatat ke ingatan selera.
+     */
+    fun switchToSibling(sibling: SourceTitle, resume: Long, explicit: Boolean) {
         scope.launch {
             try {
                 val repo = CatalogRuntime.repository(context)
                 val detail = repo.loadDetail(sibling.providerId, sibling.url)
+                val targetNumbers = detail.episodes.mapIndexed { index, ep ->
+                    EpisodeNormalizer.display(detail.name, ep, index + 1).number
+                }
+                val savedNumber = currentNumbers.getOrNull(episodeIndex)
+                val matched = EpisodeMatcher.matchIndex(savedNumber, episodeIndex, targetNumbers)
                 val data = when {
-                    detail.episodes.isNotEmpty() && episodeIndex in detail.episodes.indices ->
-                        detail.episodes[episodeIndex].data
-                    detail.dataUrl != null -> detail.dataUrl
-                    detail.episodes.isNotEmpty() -> detail.episodes.first().data
+                    matched >= 0 -> detail.episodes[matched].data
+                    detail.episodes.isEmpty() -> detail.dataUrl
                     else -> null
                 }
                 if (data == null) {
-                    phase = PlayPhase.Failed("Sumber ${sibling.providerName} tidak punya episode yang sepadan.")
+                    if (explicit) {
+                        note = "Episode yang terakhir kamu tonton tidak ditemukan di sumber ini."
+                    } else {
+                        phase = PlayPhase.Failed("Sumber ${sibling.providerName} tidak punya episode yang sepadan.")
+                    }
                     return@launch
                 }
+                engine.triedSources += sibling.providerId
+                providerId = sibling.providerId
+                providerName = sibling.providerName
+                engine.sourceName = sibling.providerName
+                if (matched >= 0) {
+                    episodeIndex = matched
+                    currentNumbers = targetNumbers
+                }
                 currentData = data
+                if (explicit) recordTaste(providerId = sibling.providerId)
+                phase = PlayPhase.Resolving
                 val info = repo.providersInfo().firstOrNull { it.id == sibling.providerId }
                 val gate = PlaybackEligibility.evaluate(info?.license)
                 if (!gate.playbackEligible) {
@@ -321,7 +447,11 @@ fun PlayerScreen(onBack: () -> Unit) {
                 }
                 startResolved(repo.resolvePlayback(sibling.providerId, data), resume)
             } catch (e: Exception) {
-                phase = PlayPhase.Failed(UserFacingError.message(e, "Ganti sumber gagal."))
+                if (explicit) {
+                    note = "Sumber ini belum bisa dibuka. Coba lagi sebentar lagi."
+                } else {
+                    phase = PlayPhase.Failed(UserFacingError.message(e, "Ganti sumber gagal."))
+                }
             }
         }
     }
@@ -341,7 +471,7 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
         if (nextSibling != null) {
             note = "Sumber ini gagal — beralih ke ${nextSibling.providerName}."
-            switchToSibling(nextSibling, positionMs)
+            switchToSibling(nextSibling, positionMs, explicit = false)
         } else {
             phase = PlayPhase.Failed("Semua tautan dari sumber yang tersedia gagal diputar.")
         }
@@ -349,12 +479,24 @@ fun PlayerScreen(onBack: () -> Unit) {
 
     fun playEpisodeAt(index: Int) {
         val ep = episodes.getOrNull(index) ?: return
+        savePosition()
         episodeIndex = index
         currentData = ep.data
         ended = false
         countdown = null
         engine.tapStartedAtMs = SystemClock.elapsedRealtime()
-        resolveAndPlay(providerId, ep.data, 0L)
+        // Episode tujuan bisa punya posisi persistennya sendiri (pernah
+        // ditonton sebagian sebelumnya): mulai dari sana, bukan dari 0.
+        scope.launch {
+            val resume = if (fixture == null && request != null) {
+                LibraryRuntime.read(context) {
+                    it.resumePositionMs(request.titleKey, currentNumbers.getOrNull(index), index)
+                }
+            } else {
+                0L
+            }
+            resolveAndPlay(providerId, ep.data, resume)
+        }
     }
 
     fun beginPlayback() {
@@ -371,7 +513,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             return
         }
         engine.sourceName = providerName
-        resolveAndPlay(providerId, currentData, resumeMs)
+        resolveAndPlay(providerId, currentData, effectiveResumeMs)
     }
 
     engine.onFirstFrame = {
@@ -389,6 +531,9 @@ fun PlayerScreen(onBack: () -> Unit) {
         if (state == Player.STATE_ENDED) engine.onEnded()
     }
     engine.onEnded = {
+        // Episode ini selesai, apa pun hitungan ambangnya: catat
+        // selesai secara persisten sebelum hitung mundur/overlay.
+        persistPosition(forceFinished = true)
         if (hasNext) {
             countdown = 10
         } else {
@@ -606,7 +751,7 @@ fun PlayerScreen(onBack: () -> Unit) {
                 episodeLabel = request?.episodeLabel,
                 sourceName = providerName,
                 posterUrl = request?.posterUrl,
-                resumeMs = resumeMs,
+                resumeMs = effectiveResumeMs,
                 resolving = phase == PlayPhase.Resolving,
                 onPlay = {
                     if (!AppSettings.playerCoachSeen(context)) coachVisible = true
@@ -722,14 +867,20 @@ fun PlayerScreen(onBack: () -> Unit) {
             speed = speed,
             siblings = request?.siblings ?: emptyList(),
             currentProviderId = providerId,
+            rememberedProviderId = taste?.providerId,
             onDismiss = { sheet = null },
             onPickQuality = { index ->
                 sheet = null
+                qualityTouched = true
+                engine.candidates.getOrNull(index)?.quality?.takeIf { it > 0 }?.let {
+                    recordTaste(quality = it)
+                }
                 playCandidate(index, player.currentPosition)
             },
             onPickSubtitle = { track ->
                 subtitleTouched = true
                 selectedSubtitle = track
+                recordTaste(subtitleLang = track?.lang ?: TasteValues.SUBTITLE_OFF)
                 sheet = null
                 playCandidate(engine.candidateIndex, player.currentPosition)
             },
@@ -752,7 +903,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             onPickSource = { sibling ->
                 sheet = null
                 savePosition()
-                switchToSibling(sibling, player.currentPosition)
+                switchToSibling(sibling, player.currentPosition, explicit = true)
             },
         )
     }
@@ -913,6 +1064,7 @@ private fun PlayerSheets(
     speed: Float,
     siblings: List<SourceTitle>,
     currentProviderId: String,
+    rememberedProviderId: String?,
     onDismiss: () -> Unit,
     onPickQuality: (Int) -> Unit,
     onPickSubtitle: (SubtitleTrack?) -> Unit,
@@ -987,7 +1139,11 @@ private fun PlayerSheets(
                     Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     for (sib in siblings) {
                         SheetRow(
-                            label = sib.providerName,
+                            label = if (sib.providerId == rememberedProviderId && sib.providerId != currentProviderId) {
+                                "${sib.providerName} · Terakhir dipakai"
+                            } else {
+                                sib.providerName
+                            },
                             active = sib.providerId == currentProviderId,
                             onClick = { if (sib.providerId != currentProviderId) onPickSource(sib) },
                         )
@@ -1020,8 +1176,16 @@ private fun SheetRow(label: String, active: Boolean, onClick: () -> Unit) {
     Spacer(modifier = Modifier.height(MovioSpacing.Xs))
 }
 
-private fun defaultSubtitle(resolved: ResolvedStreams?): SubtitleTrack? {
+private fun defaultSubtitle(resolved: ResolvedStreams?, taste: ResolvedTaste?): SubtitleTrack? {
     val subs = resolved?.subtitles ?: return null
+    val remembered = taste?.subtitleLang
+    if (remembered != null) {
+        // Ingatan pengguna menang: "Mati" berarti tanpa subtitle, bahasa
+        // teringat dicari lebih dulu. Bahasa teringat yang tidak tersedia
+        // di sumber ini jatuh ke heuristik biasa TANPA menimpa ingatan.
+        if (remembered == TasteValues.SUBTITLE_OFF) return null
+        subs.firstOrNull { TasteResolver.subtitleMatches(it.lang, remembered) }?.let { return it }
+    }
     return subs.firstOrNull { lang ->
         id.movio.domain.SubtitleStateResolver.isIndonesian(lang.lang)
     } ?: subs.firstOrNull()
