@@ -25,3 +25,19 @@ e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.
 # embed www.blogger.com) dan acefile.co (kotak unduhan halaman episode lama
 # hanya menyediakan acefile di antara host yang extractornya ada).
 33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com,acefile.co
+# --- Hibah live per pin untuk plugin dari fork ExtCloud (tpadev). Host =
+# daftar host yang dirujuk string DEX plugin itu sendiri.
+# extcloud-tpadev/Donghuastream v3 (+ provider kedua SeaTV)
+7d44df27d6ebd9eb64413c0cea1f8cebb5ae0268c55d2e8252cf33849107f6f3 network=donghuastream.org,seatv-24.xyz,filemoon.sx,play.streamplay.co.in,rumble.com,ultrahd.streamplay.co.in,vtbe.to,waaw.to,wishfast.top,dailymotion.com
+# extcloud-tpadev/Funmovieslix v8
+24527bec1fda3a61f3c982d581e5c1a6b68cf0296d4e9f41422550344278b275 network=funmovieslix.com,api.lixstreamingcaio.com,dhtpre.com,ryderjet.com,videy.tv,vidhideplus.com
+# extcloud-tpadev/LayarKacaProvider v9
+97b5e04a654b5a5795ad9ead08c4e81cc13ebb4a0900d81732565a7d64c04b34 network=lk21.de,series.lk21.de,poster.lk21.party,search.lk21.party,723qrh1p.fun,byse.sx,cloud.hownetwork.xyz,stream.hownetwork.xyz,co4nxtrl.com,f16px.com,furher.in,playeriframe.sbs,turbovidhls.com,videonode.de
+# extcloud-tpadev/Oppadrama v11
+13ea39176a7bb72e69854e8796813ea64559f65676a4e16a4fc4ad9085380ffe network=45.11.57.125,buzzheavier.com,smoothpre.com,turbovidhls.com
+# extcloud-tpadev/Pusatfilm v10
+81fef117f7ecb59f3c24626b9eddc142dc28f13fbc33da32fbe01cdcf954b796 network=pusatfilm21.online,kotakajaib.me,turbovidhls.com
+# extcloud-tpadev/SoraStream v235
+5e1c074f697fef42508c2f2b9b7b540bc20f60618538785b53922b7878c56555 network=api.themoviedb.org,image.tmdb.org,api.jikan.moe,api.malsync.moe,graphql.anilist.co,8ball.piracy.cloud,backend.xprime.tv,cloudnestra.com,gdtot.pro,gomovies-online.cam,jeniusplay.com,kisskh.ovh,lucky.vidbox.site,mapple.uk,multiembed.mov,proxy.heistotron.uk,rivestream.org,rivestream.supe2372.workers.dev,script.google.com,streamingnow.mov,sub.vdrk.site,sub.wyzie.ru,tv6.idlixku.com,vidfast.pro,vidlink.pro,vidrock.net,vidsrc.cc,vidsrc.cx,vidsrc.net,vixsrc.to,watchsomuch.tv,www.youtube.com,xprime.tv
+pin c5f35c73bfb8d87e84848267b69beb9553371ab432a04d7c407bdada95214d1b
+network hianime.at,hianime.fm,zokoanime.video,hls.dramahot.top
