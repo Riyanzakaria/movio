@@ -141,6 +141,7 @@ android {
 tasks.named("preBuild") { dependsOn(generateRuntimeKeys) }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.jackson.core)
