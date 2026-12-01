@@ -53,6 +53,29 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun filmResumeFromNegativeIndex() {
+        // Pemutar menyebut film dengan indeks -1 (tidak ada daftar
+        // episode); pencatatan menyimpannya di indeks 0. Pembacaan
+        // harus menemukan baris yang sama.
+        repo.recordPosition(
+            record(episodeIndex = 0, episodeNumber = null, episodeCount = null, positionMs = 300_000L),
+        )
+        assertEquals(300_000L, repo.resumePositionMs("judul|ANIME|2024", null, -1))
+        assertTrue(repo.historyRowFor("judul|ANIME|2024", null, -1) != null)
+    }
+
+    @Test
+    fun filmFinishedDoesNotResumeFromNegativeIndex() {
+        repo.recordPosition(
+            record(
+                episodeIndex = 0, episodeNumber = null, episodeCount = null,
+                positionMs = 1_350_000L, durationMs = 1_400_000L,
+            ),
+        )
+        assertEquals(0L, repo.resumePositionMs("judul|ANIME|2024", null, -1))
+    }
+
+    @Test
     fun belowThresholdPositionDoesNotResume() {
         repo.recordPosition(record(positionMs = 5_000L))
         assertEquals(0L, repo.resumePositionMs("judul|ANIME|2024", 1, 0))

@@ -108,7 +108,7 @@ class LibraryRepository(
      */
     fun resumePositionMs(titleKey: String, episodeNumber: Int?, episodeIndex: Int): Long {
         val row = episodeNumber?.let { store.historyRowByNumber(titleKey, it) }
-            ?: store.historyRow(titleKey, episodeIndex)
+            ?: store.historyRow(titleKey, storedIndex(episodeIndex))
             ?: return 0L
         if (!EpisodeMatcher.positionApplies(row.episodeNumber, episodeNumber)) return 0L
         return if (ResumePolicy.isResumable(row.positionMs, row.finished)) row.positionMs else 0L
@@ -117,9 +117,17 @@ class LibraryRepository(
     /** Baris persis untuk (nomor, indeks) episode ini, untuk label di Detail. */
     fun historyRowFor(titleKey: String, episodeNumber: Int?, episodeIndex: Int): HistoryRow? {
         val row = episodeNumber?.let { store.historyRowByNumber(titleKey, it) }
-            ?: store.historyRow(titleKey, episodeIndex)
+            ?: store.historyRow(titleKey, storedIndex(episodeIndex))
         return row?.takeIf { EpisodeMatcher.positionApplies(it.episodeNumber, episodeNumber) }
     }
+
+    /**
+     * Indeks tersimpan untuk indeks permintaan: pemutar menyebut film
+     * dengan indeks -1 (tidak ada daftar episode), sementara pencatatan
+     * menyimpannya di indeks 0. Pembacaan menormalkan dengan cara yang
+     * sama, supaya film yang tercatat bisa dilanjutkan lagi.
+     */
+    private fun storedIndex(episodeIndex: Int): Int = if (episodeIndex < 0) 0 else episodeIndex
 
     /** Judul yang sedang ditonton untuk rel Lanjutkan: baris belum-selesai terbaru per judul. */
     fun continueWatching(limit: Int): List<HistoryRow> =
