@@ -222,7 +222,7 @@ fun BerandaScreen(
                 context = context,
                 deadlineMs = LoadDeadlines.forHome(),
                 resultNotReady = {
-                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller)
                 },
             ) {
                 CatalogRuntime.repository(context).loadHome()
@@ -777,7 +777,7 @@ fun CariScreen(
                 context = context,
                 deadlineMs = LoadDeadlines.forHome(),
                 resultNotReady = {
-                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller)
                 },
             ) {
                 CatalogRuntime.repository(context).loadHome()
@@ -816,7 +816,7 @@ fun CariScreen(
                 context = context,
                 deadlineMs = LoadDeadlines.forSearch(),
                 resultNotReady = {
-                    CatalogReadiness.searchResultNotReady(it, RuntimeRecovery.hasSeedFiller)
+                    CatalogReadiness.searchResultNotReady(it, RuntimeRecovery.hasRegistryFiller)
                 },
             ) {
                 CatalogRuntime.repository(context).searchAll(q)
@@ -1640,213 +1640,3 @@ private fun HistoryRowView(
     }
 }
 
-/**
- * Provider: sudut status — satu-satunya wilayah yang memakai kosakata
- * sistem. Status runtime dan tiap provider terdaftar dibaca di sini, dan
- * label hak kontennya ditampilkan apa adanya. Status runtime di bawah dibaca
- * langsung dari server HTTP lokal runtime di dalam aplikasi ini.
- */
-@Composable
-fun ProviderScreen(onOpenBeranda: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf<RuntimeState>(RuntimeState.Loading) }
-    LaunchedEffect(refreshKey) {
-        state = RuntimeState.Loading
-        state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(context) }
-    }
-
-    // Pemulihan runtime yang terjadi dari jalur lain (kembali ke depan,
-    // Coba lagi di Beranda) menyegarkan layar ini hanya bila keadaannya
-    // memang yang dipulihkan: belum tersambung, atau tersambung dengan
-    // registri yang sempat kosong.
-    val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
-    LaunchedEffect(recoveredTick) {
-        if (recoveredTick == 0) return@LaunchedEffect
-        val s = state
-        if (s is RuntimeState.Unreachable ||
-            (s is RuntimeState.Connected && s.providerNames.isEmpty())
-        ) {
-            refreshKey++
-        }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(MovioSpacing.ScreenPadding),
-    ) {
-        Text(
-            text = "Provider",
-            style = MovioType.Display,
-            color = MovioColors.TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-        Text(
-            text = "Sumber tontonan yang terpasang di aplikasi ini, beserta label hak kontennya.",
-            style = MovioType.Body,
-            color = MovioColors.TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-        when (val s = state) {
-            RuntimeState.Loading -> ProviderSkeleton(embedded = true)
-            is RuntimeState.Connected -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MovioRadius.Card))
-                        .background(MovioColors.SurfaceRaised)
-                        .padding(MovioSpacing.Lg),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${s.providerNames.size} provider terdaftar",
-                                style = MovioType.Headline,
-                                color = MovioColors.TextPrimary,
-                            )
-                            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                            Text(
-                                text = "Runtime tersambung",
-                                style = MovioType.BodySmall,
-                                color = MovioColors.Success,
-                            )
-                        }
-                        IconButton(onClick = { refreshKey++ }) {
-                            Icon(
-                                imageVector = RefreshIcon,
-                                contentDescription = "Segarkan daftar provider",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                if (s.providerNames.isEmpty()) {
-                    Text(
-                        text = "Belum ada provider terpasang. Provider yang terpasang " +
-                            "beserta status dan label hak kontennya akan tampil di sini.",
-                        style = MovioType.Body,
-                        color = MovioColors.TextSecondary,
-                    )
-                    // Registri bisa kosong karena runtime baru lahir kembali
-                    // di tengah sesi; Coba lagi di sini meminta penjaga
-                    // runtime memeriksa dan mengisinya ulang, bukan sekadar
-                    // membaca ulang daftar yang kosong.
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                RuntimeRecovery.ensure(context)
-                                refreshKey++
-                            }
-                        },
-                    ) {
-                        Text(text = "Coba lagi", style = MovioType.Label, color = MovioColors.Accent)
-                    }
-                } else {
-                    for (entry in s.providers) {
-                        ProviderCard(name = entry.name, rightsLabel = entry.rightsLabel, rightsVerified = entry.rightsVerified)
-                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    }
-                }
-            }
-            is RuntimeState.Unreachable -> {
-                Text(
-                    text = "Runtime belum tersambung",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                Text(
-                    text = s.reason,
-                    style = MovioType.BodySmall,
-                    color = MovioColors.TextSecondary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                Button(
-                    // Coba lagi membangun ulang sambungan lebih dulu lewat
-                    // penjaga runtime; membaca ulang keadaan yang mati
-                    // tidak akan pernah menyembuhkannya.
-                    onClick = {
-                        scope.launch {
-                            RuntimeRecovery.ensure(context)
-                            refreshKey++
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MovioColors.Accent,
-                        contentColor = MovioColors.Bg,
-                    ),
-                ) {
-                    Text(text = "Coba lagi")
-                }
-            }
-        }
-    }
-}
-
-/** Kartu provider: avatar huruf berwarna deterministik dari palet Poster Mesin. */
-@Composable
-private fun ProviderCard(name: String, rightsLabel: String, rightsVerified: Boolean) {
-    val palettes = remember { PosterMachine.genrePalettes.values.toList() }
-    val palette = palettes[(PosterMachine.fnv1a(name) % palettes.size).toInt()]
-    val avatarBg = remember(palette) {
-        Color(android.graphics.Color.parseColor(palette.first))
-    }
-    val tint = PosterMachine.lighten(palette.first, 0.30)
-    val rightsColor = if (rightsVerified) {
-        MovioColors.Authorization.Verified
-    } else {
-        MovioColors.Authorization.Unknown
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MovioRadius.Card))
-            .background(MovioColors.Surface)
-            .padding(MovioSpacing.Lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(avatarBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = name.trim().firstOrNull()?.uppercase() ?: "?",
-                style = MovioType.Title,
-                color = Color(tint.r, tint.g, tint.b),
-            )
-        }
-        Spacer(modifier = Modifier.width(MovioSpacing.Md))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MovioType.Body,
-                color = MovioColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (rightsVerified) CheckCircleIcon else AlertIcon,
-                    contentDescription = null,
-                    tint = rightsColor,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(MovioSpacing.Xs))
-                Text(
-                    text = rightsLabel,
-                    style = MovioType.Caption,
-                    color = rightsColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}

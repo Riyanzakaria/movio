@@ -71,6 +71,12 @@ object BenchSeed {
             return
         }
         val client = HttpCompanionClient(token)
+        // Impor bangku juga dicatat ke registry permanen (jalur yang sama
+        // seperti impor produk) supaya pemulihan registry berlaku untuknya.
+        val registry = id.movio.app.data.RegistryRepository(
+            id.movio.app.data.LibraryDatabase.registryStore(context),
+            client,
+        )
         for (file in ASSET_FILES) {
             try {
                 // Nama provider hasil impor sama dengan nama berkasnya;
@@ -78,8 +84,8 @@ object BenchSeed {
                 val already = client.providersInfo().any { file.startsWith(it.name) }
                 if (already) continue
                 val bytes = context.assets.open("$ASSET_DIR/$file").use { it.readBytes() }
-                val id = client.importArtifact(file, bytes)
-                Log.i(TAG, "Provider aset $file terimpor sebagai ${id.value}.")
+                val report = registry.importAndRecord(file, bytes, null, "file")
+                Log.i(TAG, "Provider aset $file terimpor: ok=${report.ok} ${report.providerIds}.")
             } catch (e: Exception) {
                 // Satu provider yang gagal tidak menjatuhkan sisanya; keadaan
                 // registri sesudahnya tetap yang dilaporkan layar Provider.

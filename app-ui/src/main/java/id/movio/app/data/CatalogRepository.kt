@@ -56,7 +56,26 @@ data class SubtitleProbe(
  * di dalam aplikasi. Hasil Beranda dan Cari terakhir disimpan di memori supaya
  * Detail bisa menemukan sumber lain dari judul yang sama.
  */
-class CatalogRepository(private val client: HttpCompanionClient) {
+class CatalogRepository(
+    private val client: HttpCompanionClient,
+    /**
+     * Id provider yang sedang dinonaktifkan pengguna (dari registry
+     * permanen). Provider nonaktif tidak dilibatkan dalam katalog/pencarian
+     * dan detailnya menolak dengan kalimat manusia — judulnya di Koleksi
+     * tidak hilang, sumbernya saja yang berhenti melayani.
+     */
+    private val disabledProviderIds: () -> Set<String> = { emptySet() },
+) {
+
+    private fun requireEnabled(providerId: String) {
+        if (providerId in disabledProviderIds()) {
+            throw CompanionCallException(
+                "PROVIDER_DISABLED",
+                "Provider ini sedang nonaktif — judulnya tetap ada di Koleksimu. " +
+                    "Aktifkan lagi dari tab Provider untuk membukanya.",
+            )
+        }
+    }
 
     @Volatile private var lastHomeItems: List<SourceTitle> = emptyList()
     @Volatile private var lastSearchGroups: List<GroupedTitle> = emptyList()
@@ -83,7 +102,8 @@ class CatalogRepository(private val client: HttpCompanionClient) {
     suspend fun loadHome(): HomeOutcome = bounded(LoadDeadlines.forHome()) { loadHomeInner() }
 
     private suspend fun loadHomeInner(): HomeOutcome = withContext(Dispatchers.IO) {
-        val providers = client.providersInfo()
+        val disabled = disabledProviderIds()
+        val providers = client.providersInfo().filter { it.id !in disabled }
         if (providers.isEmpty()) return@withContext HomeOutcome(emptyList(), emptyList(), noProviders = true)
         val failures = mutableListOf<ProviderFailure>()
         val rails = mutableListOf<HomeRailData>()
@@ -108,7 +128,8 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         bounded(LoadDeadlines.forSearch()) { searchAllInner(query) }
 
     private suspend fun searchAllInner(query: String): SearchOutcome = withContext(Dispatchers.IO) {
-        val providers = client.providersInfo()
+        val disabled = disabledProviderIds()
+        val providers = client.providersInfo().filter { it.id !in disabled }
         if (providers.isEmpty()) return@withContext SearchOutcome(emptyList(), emptyList(), noProviders = true)
         val failures = mutableListOf<ProviderFailure>()
         val items = mutableListOf<SourceTitle>()
@@ -137,6 +158,7 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         bounded(LoadDeadlines.forDetail()) { loadDetailInner(providerId, url) }
 
     private suspend fun loadDetailInner(providerId: String, url: String): TitleDetailData = withContext(Dispatchers.IO) {
+        requireEnabled(providerId)
         val body = client.callJson(providerId, "load", mapOf("url" to url))
         val d = body.optJSONObject("detail")
             ?: throw CompanionCallException("EMPTY_DETAIL", "Sumber tidak mengembalikan detail judul ini.")
@@ -196,6 +218,7 @@ class CatalogRepository(private val client: HttpCompanionClient) {
         val key = "$providerId|$data"
         synchronized(resolveCache) { resolveCache[key] }?.let { return it }
         val resolved = withContext(Dispatchers.IO) {
+            requireEnabled(providerId)
             val body = client.callJson(providerId, "loadLinks", mapOf("data" to data))
             val links = mutableListOf<StreamLink>()
             body.optJSONArray("links")?.let { arr ->
@@ -331,7 +354,18 @@ object CatalogRuntime {
         repo?.let { if (repoToken == token) return it }
         synchronized(this) {
             repo?.let { if (repoToken == token) return it }
-            val created = CatalogRepository(HttpCompanionClient(token))
+            val appContext = context.applicationContext
+            val created = CatalogRepository(
+                HttpCompanionClient(token),
+                disabledProviderIds = {
+                    runCatching {
+                        LibraryDatabase.registryStore(appContext).artifacts()
+                            .filter { !it.enabled }
+                            .map { it.providerId }
+                            .toSet()
+                    }.getOrDefault(emptySet())
+                },
+            )
             repo = created
             repoToken = token
             return created

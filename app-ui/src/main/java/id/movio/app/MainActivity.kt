@@ -23,7 +23,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         RuntimeRecovery.startRuntimeService(this, intent)
         installSeedTriggerIfPresent()
+        // Registry permanen adalah bagian produk di semua varian: pasang
+        // pemulih + pemeriksanya sebelum pemeriksaan kesehatan pertama.
+        RuntimeRecovery.registryRestorer = { ctx ->
+            id.movio.app.data.RegistryRestorer.restoreIfNeeded(ctx)
+        }
+        RuntimeRecovery.registryHasContent = { ctx ->
+            id.movio.app.data.RegistryRestorer.hasEnabledArtifacts(ctx)
+        }
         lifecycleScope.launch { RuntimeRecovery.ensure(applicationContext) }
+        // Bootstrap daftar awal berjalan di latar sesudah runtime sehat:
+        // pemasangan bersih terisi dari sumber bertanda tangan, atau dari
+        // inti terbundel bila sumbernya belum terjangkau.
+        lifecycleScope.launch {
+            RuntimeRecovery.awaitReady(applicationContext, 60_000)
+            id.movio.app.data.BootstrapRunner.runIfNeeded(applicationContext)
+        }
         // Kesehatan runtime juga dijaga SELAMA aplikasi di depan: proses
         // pembantu bisa mati di tengah sesi tanpa momen buka/kembali apa
         // pun, dan tanpa penjaga ini kerusakannya menetap sampai aplikasi

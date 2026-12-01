@@ -13,7 +13,26 @@ object RuntimePrefs {
 }
 
 /** Satu provider terdaftar + label hak kontennya, ditampilkan apa adanya. */
-data class ProviderEntryUi(val name: String, val rightsLabel: String, val rightsVerified: Boolean)
+data class ProviderEntryUi(
+    val name: String,
+    val rightsLabel: String,
+    val rightsVerified: Boolean,
+    /** Id provider di runtime (sama dengan nama untuk provider .cs3). */
+    val id: String = name,
+    val lang: String = "",
+    val version: Int = 0,
+    /** Kelas akses dari data runtime ("public", "authentication-required", …); null = belum diklasifikasikan. */
+    val access: String? = null,
+    /** Kelas otorisasi dari data runtime; null = belum diklasifikasikan. */
+    val authorization: String? = null,
+    /** Kelas hak dari data runtime; null = belum diklasifikasikan. */
+    val rights: String? = null,
+    /** Tingkat bukti gabungan (runtime/tercatat) dalam kosakata wire; null = belum ada catatan. */
+    val proofStage: String? = null,
+    val repoId: String? = null,
+    val fileSha256: String = "",
+    val contentSha256: String = "",
+)
 
 sealed interface RuntimeState {
     data object Loading : RuntimeState
@@ -47,10 +66,27 @@ object RuntimeStatus {
                     names += name
                     val license = o.optString("license", "unverified")
                     val verified = license.isNotEmpty() && license != "unverified"
+                    val rights = o.optString("rights").ifEmpty { null }
                     entries += ProviderEntryUi(
                         name = name,
-                        rightsLabel = if (verified) "Lisensi: $license" else "Hak konten belum terverifikasi",
-                        rightsVerified = verified,
+                        rightsLabel = when {
+                            rights == "verified" -> "Hak konten terverifikasi"
+                            rights == "restricted" -> "Hak konten dibatasi sumber"
+                            rights == "prohibited" -> "Hak konten dilarang"
+                            verified -> "Lisensi: $license"
+                            else -> "Hak konten belum terverifikasi"
+                        },
+                        rightsVerified = verified || rights == "verified",
+                        id = o.optString("id").ifEmpty { name },
+                        lang = o.optString("lang"),
+                        version = o.optInt("version", 0),
+                        access = o.optString("access").ifEmpty { null },
+                        authorization = o.optString("authorization").ifEmpty { null },
+                        rights = rights,
+                        proofStage = o.optString("proofStage").ifEmpty { null },
+                        repoId = if (o.isNull("repoId")) null else o.optString("repoId").ifEmpty { null },
+                        fileSha256 = o.optString("fileSha256"),
+                        contentSha256 = o.optString("contentSha256"),
                     )
                 }
             }

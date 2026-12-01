@@ -15,7 +15,19 @@ import java.util.zip.ZipFile
 
 /** Berjalan HANYA di proses :ext. Mengimpor, memverifikasi, memuat, dan memanggil extension .cs3. */
 class ExtManager(private val ctx: Context) {
-    data class ProviderEntry(val id: String, val api: MainAPI, val manifest: JSONObject, val networkAllowlist: Set<String>, val fixtureBase: String = "", val fixtureScope: String = "")
+    data class ProviderEntry(
+        val id: String, val api: MainAPI, val manifest: JSONObject, val networkAllowlist: Set<String>,
+        val fixtureBase: String = "", val fixtureScope: String = "",
+        /** Hash berkas .cs3 persis seperti terimpor (jangkar pin hibah). */
+        val fileSha256: String = "",
+        /** Hash isi: SHA-256 atas (manifest || dex) — tetap sama saat artefak ditandatangani ulang. */
+        val contentSha256: String = "",
+        /** Repository asal impor bernama, bila ada; null untuk impor berkas/pin lepas. */
+        val repoId: String? = null,
+        /** Tingkat bukti yang diamati runtime sendiri untuk provider ini:
+         *  loaded -> executed (panggilan pertama berhasil) -> resolved (loadLinks pertama berhasil). */
+        @Volatile var proofStage: String = "loaded",
+    )
     data class SyncEntry(val id: String, val api: com.lagradost.cloudstream3.syncproviders.SyncAPI, val networkAllowlist: Set<String>)
 
     /** Rewriter fixture: URL http/https ke host mana pun (kecuali host fixture sendiri)
@@ -60,6 +72,12 @@ class ExtManager(private val ctx: Context) {
                 return fail(report, Err.BAD_PACKAGE, "classes.dex tidak memiliki magic DEX")
             val manifest = JSONObject(String(manifestBytes))
             report.put("manifest", manifest)
+            // Hash isi atas byte persis yang ditandatangani plugin.sig —
+            // identitas artefak yang bertahan melewati penandatanganan ulang.
+            val contentSha = MessageDigest.getInstance("SHA-256")
+                .apply { update(manifestBytes); update(dexBytes) }
+                .digest().joinToString("") { "%02x".format(it) }
+            report.put("contentSha256", contentSha)
 
             // 1) Kepercayaan: (a) tanda tangan RSA plugin.sig atas (manifest || dex), ATAU
             //    (b) pin SHA-256 build yang sudah direview manual (Keys.PINNED_SHA256).
@@ -112,8 +130,10 @@ class ExtManager(private val ctx: Context) {
                 else if (p !in Keys.ALLOWED_PERMISSIONS) return fail(report, Err.PERMISSION_DENIED, "Izin tidak dikenal/ditolak: $p")
             }
             // 3b) Hibah review companion untuk pin ini (Keys.GRANTS): host jaringan
-            //     tambahan hasil review manual atas build spesifik ini.
-            val grant = Keys.GRANTS[sha]
+            //     tambahan hasil review manual atas build spesifik ini. Artefak
+            //     yang ditandatangani ulang operator (mis. daftar awal) berubah
+            //     hash berkasnya, jadi hibah juga dicari lewat hash isi.
+            val grant = Keys.GRANTS[sha] ?: Keys.GRANTS[contentSha]
             if (grant != null) {
                 grant.networkCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { allowlist.add(it) }
                 report.put("grantNetwork", grant.networkCsv)
@@ -123,7 +143,16 @@ class ExtManager(private val ctx: Context) {
 
             // 4) Muat DEX dalam proses terisolasi ini. Android 14+: berkas harus read-only (W^X).
             val dest = File(ctx.filesDir, "extensions/${manifest.getString("name").replace(Regex("[^A-Za-z0-9_.-]"), "_")}.cs3")
-            dest.parentFile?.mkdirs(); file.copyTo(dest, overwrite = true); dest.setReadOnly()
+            dest.parentFile?.mkdirs()
+            // Pemulihan registry mengimpor berkas dari tempatnya sendiri —
+            // menyalin berkas ke dirinya sendiri akan menghancurkannya.
+            // Pembaruan menimpa berkas lama yang read-only, jadi izin tulis
+            // dikembalikan dulu sebelum menyalin.
+            if (file.absolutePath != dest.absolutePath) {
+                dest.setWritable(true)
+                file.copyTo(dest, overwrite = true)
+            }
+            dest.setReadOnly()
             val optDir = File(ctx.codeCacheDir, "ext-opt").apply { mkdirs() }
             val loader = DexClassLoader(dest.absolutePath, optDir.absolutePath, null, ctx.classLoader)
             val before = APIHolder.allProviders.size
@@ -155,9 +184,25 @@ class ExtManager(private val ctx: Context) {
             val ids = JSONArray()
             for (api in fresh) {
                 val id = api.name.ifEmpty { manifest.getString("name") }
-                providers[id] = ProviderEntry(id, api, manifest, allowlist, grant?.fixtureBase ?: "", grant?.fixtureScope ?: "")
+                providers[id] = ProviderEntry(
+                    id, api, manifest, allowlist, grant?.fixtureBase ?: "", grant?.fixtureScope ?: "",
+                    fileSha256 = sha, contentSha256 = contentSha, repoId = repoId,
+                )
                 HostNetwork.register(id, allowlist)
                 ids.put(id)
+            }
+            // Sidecar metadata di samping artefak: bahan pemulihan registry
+            // saat proses ini lahir kembali — tanpa sidecar, berkas tersimpan
+            // tidak tahu ia dulu diimpor atas nama repository apa.
+            runCatching {
+                val sidecar = JSONObject()
+                    .put("fileSha256", sha)
+                    .put("contentSha256", contentSha)
+                    .put("repoId", repoId ?: JSONObject.NULL)
+                    .put("name", manifest.getString("name"))
+                    .put("version", manifest.optInt("version", 0))
+                    .put("importedAtMs", System.currentTimeMillis())
+                File(dest.parentFile, dest.nameWithoutExtension + ".json").writeText(sidecar.toString())
             }
             val syncIds = JSONArray()
             for (api in freshSync) {
@@ -174,15 +219,119 @@ class ExtManager(private val ctx: Context) {
 
     fun listProviders(): JSONArray {
         val out = JSONArray()
-        for (p in providers.values) out.put(JSONObject()
-            .put("id", p.id).put("name", p.api.name).put("mainUrl", p.api.mainUrl).put("lang", p.api.lang)
-            .put("supportedTypes", JSONArray(p.api.supportedTypes.map { it.name }))
-            .put("license", p.manifest.optString("license", "unverified")))
+        for (p in providers.values) {
+            val o = JSONObject()
+                .put("id", p.id).put("name", p.api.name).put("mainUrl", p.api.mainUrl).put("lang", p.api.lang)
+                .put("supportedTypes", JSONArray(p.api.supportedTypes.map { it.name }))
+                .put("license", p.manifest.optString("license", "unverified"))
+                .put("version", p.manifest.optInt("version", 0))
+                .put("fileSha256", p.fileSha256)
+                .put("contentSha256", p.contentSha256)
+                .put("repoId", p.repoId ?: JSONObject.NULL)
+                .put("proofStage", p.proofStage)
+            // Klasifikasi menyeberang hanya bila datanya ada (tabel build
+            // per hash berkas/isi) — field yang hilang berarti "belum
+            // diklasifikasikan", bukan tebakan runtime.
+            val cls = Keys.CLASSIFICATION[p.fileSha256] ?: Keys.CLASSIFICATION[p.contentSha256]
+            if (cls != null) {
+                if (cls.access.isNotEmpty()) o.put("access", cls.access)
+                if (cls.authorization.isNotEmpty()) o.put("authorization", cls.authorization)
+                if (cls.rights.isNotEmpty()) o.put("rights", cls.rights)
+            }
+            out.put(o)
+        }
         for (s in syncProviders.values) out.put(JSONObject()
             .put("id", s.id).put("name", s.api.name).put("kind", "sync")
             .put("syncIdName", s.api.syncIdName?.name ?: JSONObject.NULL))
         return out
     }
+
+    /**
+     * Memulihkan registry dari artefak tersimpan: setiap .cs3 di folder
+     * extensions diimpor ulang lewat jalur verifikasi yang sama seperti
+     * impor baru — tanda tangan/pin diperiksa lagi, jadi berkas yang
+     * berubah sejak impor akan ditolak, bukan dimuat membabi buta.
+     * Artefak yang hash isinya ada di [disabledContentShas] dilewati
+     * tanpa dimuat (keadaan nonaktif diputuskan aplikasi, ditegakkan di
+     * sini). Mengembalikan laporan per berkas untuk dicatat aplikasi.
+     */
+    fun restoreArtifacts(disabledContentShas: Set<String>): JSONObject {
+        val results = JSONArray()
+        val dir = File(ctx.filesDir, "extensions")
+        val files = dir.listFiles { f -> f.extension == "cs3" }?.sortedBy { it.name } ?: emptyList()
+        for (f in files) {
+            val item = JSONObject().put("file", f.name)
+            try {
+                // Hash isi dibaca lebih dulu supaya keadaan nonaktif bisa
+                // ditegakkan tanpa memuat artefaknya sama sekali.
+                val contentSha = readContentSha(f)
+                item.put("contentSha256", contentSha ?: JSONObject.NULL)
+                if (contentSha != null && contentSha in disabledContentShas) {
+                    item.put("ok", false).put("errorCode", "DISABLED").put("error", "Provider dinonaktifkan")
+                    results.put(item)
+                    continue
+                }
+                val sidecar = runCatching {
+                    val sc = File(dir, f.nameWithoutExtension + ".json")
+                    if (sc.exists()) JSONObject(sc.readText()) else null
+                }.getOrNull()
+                val repoId = sidecar?.optString("repoId")?.takeIf { it.isNotEmpty() && it != "null" }
+                val expectedSha = sidecar?.optString("fileSha256")?.takeIf { it.isNotEmpty() }
+                val r = importCs3(f, expectedSha, repoId)
+                item.put("ok", r.optBoolean("ok", false))
+                if (r.has("errorCode")) item.put("errorCode", r.getString("errorCode"))
+                if (r.has("error")) item.put("error", r.getString("error"))
+                if (r.has("providers")) item.put("providers", r.getJSONArray("providers"))
+            } catch (e: Exception) {
+                item.put("ok", false).put("errorCode", Err.INTERNAL)
+                    .put("error", "${e.javaClass.simpleName}: ${e.message}")
+            }
+            results.put(item)
+        }
+        return JSONObject().put("ok", true).put("results", results)
+    }
+
+    /**
+     * Menghapus satu artefak tersimpan beserta provider yang berasal
+     * darinya. Dipakai aksi Hapus Provider: tanpa ini, berkas yang tertinggal
+     * akan didaftarkan lagi oleh pemulihan registry berikutnya — penghapusan
+     * yang tidak bertahan bukan penghapusan.
+     */
+    fun deleteArtifact(fileName: String): JSONObject {
+        val safe = fileName.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        val dir = File(ctx.filesDir, "extensions")
+        val removed = mutableListOf<String>()
+        val iter = providers.entries.iterator()
+        while (iter.hasNext()) {
+            val e = iter.next()
+            val manifestName = e.value.manifest.optString("name", "")
+            if (manifestName.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".cs3" == safe) {
+                iter.remove()
+                removed += e.key
+            }
+        }
+        val f = File(dir, safe)
+        val fileDeleted = if (f.exists()) { f.setWritable(true); f.delete() } else false
+        File(dir, safe.removeSuffix(".cs3") + ".json").delete()
+        return JSONObject()
+            .put("ok", true)
+            .put("removedProviders", JSONArray(removed))
+            .put("fileDeleted", fileDeleted)
+    }
+
+    /** Hash isi (manifest||dex) sebuah .cs3 tanpa memuatnya; null bila paket tak terbaca. */
+    private fun readContentSha(file: File): String? = try {
+        ZipFile(file).use { zip ->
+            val m = zip.getEntry("manifest.json")
+            val d = zip.getEntry("classes.dex")
+            if (m == null || d == null) null else {
+                val md = MessageDigest.getInstance("SHA-256")
+                md.update(zip.getInputStream(m).readBytes())
+                md.update(zip.getInputStream(d).readBytes())
+                md.digest().joinToString("") { "%02x".format(it) }
+            }
+        }
+    } catch (e: Exception) { null }
 
     fun call(providerId: String, method: String, args: JSONObject): JSONObject {
         syncProviders[providerId]?.let { s ->
@@ -225,7 +374,12 @@ class ExtManager(private val ctx: Context) {
             com.lagradost.cloudstream3.NetworkGate.rewriter = fixtureRewriter(p.fixtureBase, p.fixtureScope)
         com.lagradost.cloudstream3.SessionScope.current = p.id
         try {
-            return callInner(p, method, args)
+            val result = callInner(p, method, args)
+            // Tingkat bukti yang diamati runtime: panggilan berhasil pertama
+            // menaikkan loaded -> executed; loadLinks berhasil -> resolved.
+            if (p.proofStage == "loaded") p.proofStage = "executed"
+            if (method == "loadLinks" && result.optBoolean("ok", false)) p.proofStage = "resolved"
+            return result
         } catch (e: Throwable) {
             throw Err.classify(e)
         } finally {

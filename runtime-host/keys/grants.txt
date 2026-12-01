@@ -41,3 +41,20 @@ e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.
 5e1c074f697fef42508c2f2b9b7b540bc20f60618538785b53922b7878c56555 network=api.themoviedb.org,image.tmdb.org,api.jikan.moe,api.malsync.moe,graphql.anilist.co,8ball.piracy.cloud,backend.xprime.tv,cloudnestra.com,gdtot.pro,gomovies-online.cam,jeniusplay.com,kisskh.ovh,lucky.vidbox.site,mapple.uk,multiembed.mov,proxy.heistotron.uk,rivestream.org,rivestream.supe2372.workers.dev,script.google.com,streamingnow.mov,sub.vdrk.site,sub.wyzie.ru,tv6.idlixku.com,vidfast.pro,vidlink.pro,vidrock.net,vidsrc.cc,vidsrc.cx,vidsrc.net,vixsrc.to,watchsomuch.tv,www.youtube.com,xprime.tv
 pin c5f35c73bfb8d87e84848267b69beb9553371ab432a04d7c407bdada95214d1b
 network hianime.at,hianime.fm,zokoanime.video,hls.dramahot.top
+
+# --- Hibah yang sama untuk artefak daftar awal (seed) yang ditandatangani
+# --- ulang operator: hash berkasnya berubah, jadi hibah digandakan dengan
+# --- kunci hash isi (SHA-256 atas manifest||dex) — runtime mencarinya
+# --- sesudah hash berkas. Isi hibahnya persis baris pin aslinya di atas.
+# Budi v3 (isi)
+2df18a0f964ac6b55a0961aca98852d96adca40578d5ba3e5bdb5f2d01f8a3d1 network=budi.kemendikdasmen.go.id
+# Anichin v6 (isi)
+2edd777b6caa8505a7db80ec9cf739fb02464f4ace4a74bac3b5e870bf8802fd network=anichin.moe,bingezove.com,callistanise.com,hgcloud.to,minochinos.com,morencius.com,nuvorel.top,ok.ru,playmogo.com,rubystm.com,rubyvidhub.com,ryderjet.com,strwish.com,turbovidhls.com,upbolt.net,vidhide.com,vidhidepre.com,vidhidepro.com
+# Kuramanime v44 (isi)
+ce36536f55d727a217c95bc2fc9aa0c2710483e8fd2ba926f2787279efb80cb8 network=v20.kuramanime.ing,embedrise.com,kuramadrive.com,kuramalink.app,lbx.to,nyomo.my.id,ridoo.net,streamhide.to,streamruby.com,www.linkbox.to,linkbox.to
+# Dubbindo v5 (isi)
+b109d53d76a5b760480aa32144e2be3335460b266a6b879af87be1809c18c96d network=www.dubbindo.site,dubbindo.site
+# Otakudesu v21 (isi)
+0144bbb2204b9c4442c1b776413e6115ecb31e620b3cd2f943ebcb8c21921cbb network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co,filelions.live
+# Samehadaku v29 (isi)
+407b0f96be826f19a3f1a4f413e1ef7a803d7cd4a44b91b4faec92a140835acb network=v2.samehadaku.how,samehadaku.how,blogger.com,acefile.co

@@ -67,6 +67,7 @@ import id.movio.app.ui.screens.PengaturanScreen
 import id.movio.app.ui.screens.ProfilScreen
 import id.movio.app.ui.screens.TemanRoomScreen
 import id.movio.app.ui.screens.PlayerScreen
+import id.movio.app.ui.screens.ProviderDetailScreen
 import id.movio.app.ui.screens.ProviderScreen
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioType
@@ -93,6 +94,7 @@ private const val ROUTE_KODE_CADANGAN = "kode-cadangan"
 private const val ROUTE_IMPOR_KODE = "impor-kode"
 private const val ROUTE_TEMAN_ROOM = "teman-room"
 private const val ROUTE_PLAYER = "player"
+private const val ROUTE_PROVIDER_DETAIL = "provider-detail/{providerId}"
 private const val ROUTE_DETAIL = "detail/{providerId}/{url}/{title}/{poster}"
 
 @Composable
@@ -421,7 +423,27 @@ fun MovioApp() {
                         exitTransition = tabExit,
                         popEnterTransition = tabEnter,
                         popExitTransition = tabExit,
-                    ) { ProviderScreen { goTo(Destination.Beranda.route) } }
+                    ) {
+                        ProviderScreen(
+                            onOpenBeranda = { goTo(Destination.Beranda.route) },
+                            onOpenProvider = { providerId ->
+                                navController.navigate(
+                                    "provider-detail/${Uri.encode(providerId)}",
+                                )
+                            },
+                        )
+                    }
+                    composable(
+                        ROUTE_PROVIDER_DETAIL,
+                        arguments = listOf(
+                            navArgument("providerId") { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        ProviderDetailScreen(
+                            providerId = entry.arguments?.getString("providerId") ?: "",
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                     composable(ROUTE_PENGATURAN) {
                         PengaturanScreen(
                             filter = filter,

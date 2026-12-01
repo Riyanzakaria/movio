@@ -16,6 +16,8 @@ object CompanionEndpoints {
     const val PATH_IMPORT = "/import"
     const val PATH_PROVIDERS = "/providers"
     const val PATH_CALL = "/call"
+    const val PATH_RESTORE = "/restore"
+    const val PATH_DELETE = "/delete"
 }
 
 /** Companion belum terhubung — keadaan gagal harus tampil jujur, bukan diam. */

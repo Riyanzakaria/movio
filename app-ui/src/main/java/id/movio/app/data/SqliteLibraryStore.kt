@@ -93,7 +93,7 @@ class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
             "SELECT title_key, title_name, kind, year, poster_url, provider_id, title_url, added_seq " +
                 "FROM watchlist ORDER BY added_seq DESC",
             null,
-        ).use { c -> buildList { while (c.moveToNext()) add(c.readWatchlist()) } }
+        ).use { c -> buildList { while (c.moveToNext()) c.readWatchlist()?.let { add(it) } } }
 
     // ---------- history ----------
 
@@ -145,7 +145,7 @@ class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
         db.rawQuery(
             "$HISTORY_COLUMNS FROM history WHERE title_key = ? AND deleted_at IS NULL ORDER BY seq",
             arrayOf(titleKey),
-        ).use { c -> buildList { while (c.moveToNext()) add(c.readHistory()) } }
+        ).use { c -> buildList { while (c.moveToNext()) c.readHistory()?.let { add(it) } } }
 
     override fun latestRowPerTitle(): List<HistoryRow> =
         db.rawQuery(
@@ -153,7 +153,7 @@ class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
                 "SELECT MAX(seq) FROM history WHERE title_key = h.title_key AND deleted_at IS NULL" +
                 ") ORDER BY h.seq DESC",
             null,
-        ).use { c -> buildList { while (c.moveToNext()) add(c.readHistory()) } }
+        ).use { c -> buildList { while (c.moveToNext()) c.readHistory()?.let { add(it) } } }
 
     override fun latestSeqPerTitle(): Map<String, Long> =
         db.rawQuery(
@@ -219,36 +219,47 @@ class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
 
     // ---------- pembaca baris ----------
 
-    private fun Cursor.readWatchlist(): WatchlistEntry = WatchlistEntry(
-        titleKey = getString(0),
-        titleName = getString(1),
-        kind = TitleKind.valueOf(getString(2)),
-        year = if (isNull(3)) null else getInt(3),
-        posterUrl = if (isNull(4)) null else getString(4),
-        providerId = if (isNull(5)) null else getString(5),
-        titleUrl = if (isNull(6)) null else getString(6),
-        addedSeq = getLong(7),
-    )
+    private fun Cursor.readWatchlist(): WatchlistEntry? {
+        // Baris berjenis tak dikenal dikarantina saat baca: tidak tampil,
+        // tidak dihapus, dan tidak menjatuhkan pembacaan baris lain.
+        val kind = parseTitleKindOrNull(getString(2)) ?: return null
+        return WatchlistEntry(
+            titleKey = getString(0),
+            titleName = getString(1),
+            kind = kind,
+            year = if (isNull(3)) null else getInt(3),
+            posterUrl = if (isNull(4)) null else getString(4),
+            providerId = if (isNull(5)) null else getString(5),
+            titleUrl = if (isNull(6)) null else getString(6),
+            addedSeq = getLong(7),
+        )
+    }
 
-    private fun Cursor.readHistory(): HistoryRow = HistoryRow(
-        titleKey = getString(0),
-        episodeIndex = getInt(1),
-        episodeNumber = if (isNull(2)) null else getInt(2),
-        titleName = getString(3),
-        kind = TitleKind.valueOf(getString(4)),
-        year = if (isNull(5)) null else getInt(5),
-        posterUrl = if (isNull(6)) null else getString(6),
-        episodeCount = if (isNull(7)) null else getInt(7),
-        providerId = getString(8),
-        providerName = getString(9),
-        titleUrl = if (isNull(10)) null else getString(10),
-        episodeData = if (isNull(11)) null else getString(11),
-        positionMs = getLong(12),
-        durationMs = getLong(13),
-        finished = getInt(14) != 0,
-        seq = getLong(15),
-        deletedAtMs = if (isNull(16)) null else getLong(16),
-    )
+    private fun Cursor.readHistory(): HistoryRow? {
+        // Sama seperti daftar pantau: jenis tak dikenal dikarantina saat
+        // baca, bukan menjatuhkan seluruh riwayat (temuan uji migrasi —
+        // satu baris asing pernah membuat aplikasi berhenti saat dibuka).
+        val kind = parseTitleKindOrNull(getString(4)) ?: return null
+        return HistoryRow(
+            titleKey = getString(0),
+            episodeIndex = getInt(1),
+            episodeNumber = if (isNull(2)) null else getInt(2),
+            titleName = getString(3),
+            kind = kind,
+            year = if (isNull(5)) null else getInt(5),
+            posterUrl = if (isNull(6)) null else getString(6),
+            episodeCount = if (isNull(7)) null else getInt(7),
+            providerId = getString(8),
+            providerName = getString(9),
+            titleUrl = if (isNull(10)) null else getString(10),
+            episodeData = if (isNull(11)) null else getString(11),
+            positionMs = getLong(12),
+            durationMs = getLong(13),
+            finished = getInt(14) != 0,
+            seq = getLong(15),
+            deletedAtMs = if (isNull(16)) null else getLong(16),
+        )
+    }
 
     private fun Cursor.readTaste(): TastePref = TastePref(
         scope = getString(0),
@@ -268,6 +279,17 @@ class SqliteLibraryStore(private val db: SQLiteDatabase) : LibraryStore {
     }
 }
 
+/**
+ * Parse jenis judul dari teks tersimpan, dengan jalur aman: nama yang
+ * tidak dikenal (baris asing, sisa versi lain, data rusak sebagian)
+ * menghasilkan null — bukan pengecualian. Data yang ditulis aplikasi
+ * sendiri selalu nama enum yang sah, jadi jalur normal tidak berubah;
+ * jalur aman hanya menahan baris yang memang tidak bisa ditafsirkan,
+ * supaya satu baris buruk tidak menjatuhkan seluruh daftar.
+ */
+internal fun parseTitleKindOrNull(raw: String?): TitleKind? =
+    raw?.let { name -> TitleKind.entries.firstOrNull { it.name == name } }
+
 private fun ContentValues.putNullable(key: String, value: String?) {
     if (value == null) putNull(key) else put(key, value)
 }
@@ -280,9 +302,9 @@ private fun ContentValues.putNullable(key: String, value: Long?) {
     if (value == null) putNull(key) else put(key, value)
 }
 
-/** Skema perpustakaan versi 2. Semua pernyataan idempoten: jalur migrasi memakai ulang daftar yang sama. */
+/** Skema perpustakaan versi 3. Semua pernyataan idempoten: jalur migrasi memakai ulang daftar yang sama. */
 object LibrarySchema {
-    const val VERSION = 2
+    const val VERSION = 3
 
     val CREATE_STATEMENTS = listOf(
         """
@@ -348,6 +370,48 @@ object LibrarySchema {
           added_seq  INTEGER NOT NULL
         )
         """.trimIndent(),
+        // --- Registry provider & repository (sudut Provider) ---
+        // Keadaan ini milik pengguna, bukan milik proses runtime: runtime
+        // boleh lahir kembali kosong, tabel inilah ingatan permanennya.
+        """
+        CREATE TABLE IF NOT EXISTS repositories (
+          repo_id     TEXT PRIMARY KEY,
+          name        TEXT NOT NULL,
+          url         TEXT NOT NULL,
+          kind        TEXT NOT NULL,
+          added_seq   INTEGER NOT NULL,
+          last_check_ms INTEGER,
+          last_result TEXT
+        )
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS provider_artifacts (
+          content_sha   TEXT PRIMARY KEY,
+          file_sha      TEXT NOT NULL,
+          provider_id   TEXT NOT NULL,
+          name          TEXT NOT NULL,
+          version       INTEGER NOT NULL DEFAULT 0,
+          repo_id       TEXT,
+          source        TEXT NOT NULL,
+          enabled       INTEGER NOT NULL DEFAULT 1,
+          access        TEXT,
+          authorization TEXT,
+          rights        TEXT,
+          proof_stage   TEXT,
+          file_name     TEXT NOT NULL,
+          updated_ms    INTEGER NOT NULL
+        )
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS import_results (
+          seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_ms  INTEGER NOT NULL,
+          title       TEXT NOT NULL,
+          detail      TEXT NOT NULL,
+          outcome     TEXT NOT NULL,
+          error_code  TEXT
+        )
+        """.trimIndent(),
     )
 
     /** Kolom wajib per tabel pada versi ini, untuk migrasi penambah kolom. */
@@ -376,6 +440,21 @@ object LibrarySchema {
         "room_contacts" to listOf(
             "contact_id" to "TEXT", "name" to "TEXT", "friend_code" to "TEXT",
             "code_key" to "TEXT", "added_seq" to "INTEGER",
+        ),
+        "repositories" to listOf(
+            "repo_id" to "TEXT", "name" to "TEXT", "url" to "TEXT", "kind" to "TEXT",
+            "added_seq" to "INTEGER", "last_check_ms" to "INTEGER", "last_result" to "TEXT",
+        ),
+        "provider_artifacts" to listOf(
+            "content_sha" to "TEXT", "file_sha" to "TEXT", "provider_id" to "TEXT",
+            "name" to "TEXT", "version" to "INTEGER", "repo_id" to "TEXT",
+            "source" to "TEXT", "enabled" to "INTEGER", "access" to "TEXT",
+            "authorization" to "TEXT", "rights" to "TEXT", "proof_stage" to "TEXT",
+            "file_name" to "TEXT", "updated_ms" to "INTEGER",
+        ),
+        "import_results" to listOf(
+            "seq" to "INTEGER", "created_ms" to "INTEGER", "title" to "TEXT",
+            "detail" to "TEXT", "outcome" to "TEXT", "error_code" to "TEXT",
         ),
     )
 

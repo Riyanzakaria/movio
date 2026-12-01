@@ -3,6 +3,7 @@ package id.streamingmodular.companion
 import android.app.Service
 import android.content.Intent
 import android.os.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
@@ -11,7 +12,9 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** Service di proses :ext — satu-satunya tempat kode extension hidup.
- *  Protokol Messenger: what 1=IMPORT(path,sha,repoId?) 2=CALL(provider,method,argsJson) 3=LIST.
+ *  Protokol Messenger: what 1=IMPORT(path,sha,repoId?) 2=CALL(provider,method,argsJson) 3=LIST
+ *  4=RESTORE(argsJson = JSONArray hash isi yang dinonaktifkan)
+ *  5=DELETE(path = nama berkas artefak).
  *  Balasan selalu Bundle{resultJson} atau Bundle{error}. Crash di sini tidak menjatuhkan proses utama.
  *
  *  Konkurensi terbatas (pengganti model serial lama): pesan TIDAK lagi
@@ -82,6 +85,12 @@ class ExtHostService : Service() {
                     out.putString("resultJson", r.toString())
                 }
                 3 -> out.putString("resultJson", JSONObject().put("providers", manager.listProviders()).toString())
+                4 -> {
+                    val arr = JSONArray(task.argsJson ?: "[]")
+                    val disabled = (0 until arr.length()).map { arr.getString(it) }.toSet()
+                    out.putString("resultJson", manager.restoreArtifacts(disabled).toString())
+                }
+                5 -> out.putString("resultJson", manager.deleteArtifact(task.path!!).toString())
                 else -> out.putString("error", "what tidak dikenal: ${task.what}")
             }
         } catch (e: CallException) {

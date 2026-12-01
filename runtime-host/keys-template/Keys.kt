@@ -18,6 +18,13 @@ object Keys {
      *  Jalur skala pengganti pin per build: plugin yang diimpor atas nama sebuah
      *  repository wajib bertanda tangan kunci repository itu. */
     val REPO_KEYS: Map<String, String> = __REPO_KEYS__
+    /** Klasifikasi akses/otorisasi/hak per artefak (diisi tugas generateRuntimeKeys
+     *  dari classification.txt). Kunci = hash berkas .cs3 atau hash isi
+     *  (SHA-256 atas manifest||dex); runtime mencoba keduanya. Kelas-kelas ini
+     *  yang menyeberang ke aplikasi lewat daftar provider — aplikasi tidak
+     *  menebak kelas akses dari nama provider. */
+    data class ClassificationSpec(val access: String = "", val authorization: String = "", val rights: String = "")
+    val CLASSIFICATION: Map<String, ClassificationSpec> = __CLASSIFICATION__
     const val HOST_API_VERSION = 2
     /** Saklar build bridge JS: bawaan off; dinyalakan lewat properti Gradle jsBridge. */
     const val JS_BRIDGE_ENABLED: Boolean = __JSBRIDGE__

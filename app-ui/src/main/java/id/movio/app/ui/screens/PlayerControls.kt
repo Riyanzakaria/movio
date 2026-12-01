@@ -126,7 +126,7 @@ private const val SUBTITLE_LIFT_DP = 136f
 
 /**
  * Permukaan putar: video Media3 + lapisan gesture + kontrol.
- * Zona tegas dok. 26: geser vertikal mulai dari area dalam (bukan 24dp tepi),
+ * Zona tegas gesture: geser vertikal mulai dari area dalam (bukan 24dp tepi),
  * separuh kiri = kecerahan jendela, separuh kanan = volume; ketuk dua kali
  * hanya di sepertiga kiri/kanan untuk loncatan ±10 detik; tengah = kontrol.
  */

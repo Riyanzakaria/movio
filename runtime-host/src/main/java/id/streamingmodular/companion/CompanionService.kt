@@ -302,6 +302,19 @@ class CompanionService : Service() {
                         200 to callExt(1, data).toString()
                     }
                     path == "/providers" -> 200 to callExt(3, Bundle()).toString()
+                    path == "/delete" && method == "POST" -> {
+                        val j = JSONObject(body)
+                        val data = Bundle().apply { putString("path", j.getString("fileName")) }
+                        200 to callExt(5, data).toString()
+                    }
+                    path == "/restore" && method == "POST" -> {
+                        // Pemulihan registry: :ext mengimpor ulang artefak
+                        // tersimpannya; daftar hash isi nonaktif diteruskan
+                        // apa adanya sebagai argsJson.
+                        val j = JSONObject(body)
+                        val data = Bundle().apply { putString("argsJson", j.optJSONArray("disabled")?.toString() ?: "[]") }
+                        200 to callExt(4, data, timeoutSec = 120).toString()
+                    }
                     path == "/py/info" -> 200 to callPy(1, Bundle()).toString()
                     path == "/kodi/load" && method == "POST" -> {
                         val j = JSONObject(body)

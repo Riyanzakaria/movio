@@ -1,0 +1,28 @@
+# Klasifikasi per artefak untuk wire runtime -> aplikasi (sudut Provider).
+# Format: <sha256> access=<kelas> authorization=<kelas> rights=<kelas>
+# Kunci boleh hash berkas .cs3 ATAU hash isi (SHA-256 atas manifest||dex);
+# runtime mencoba hash berkas dulu, lalu hash isi — artefak yang ditandatangani
+# ulang operator seed berubah hash berkasnya tetapi hash isinya tetap.
+# Nilai access: public | authentication-required | paywall | drm | restricted
+# Nilai authorization: public-repository | declared | unknown | verified | restricted
+# Nilai rights: verified | unknown | restricted | prohibited
+# Data di baris-baris ini berasal dari bukti tangga provider, rekonsiliasi
+# akses, dan pembuktian katalog Budi yang tercatat di dokumen proyek.
+# --- Budi v3 (IndoStream): katalog terbukti meminta masuk -> authentication-required.
+8a868e01f6fc89e97793be79cedff369850ec4f9efdc24366ba7901415419137 access=authentication-required authorization=public-repository rights=unknown
+2df18a0f964ac6b55a0961aca98852d96adca40578d5ba3e5bdb5f2d01f8a3d1 access=authentication-required authorization=public-repository rights=unknown
+# --- Anichin v6: putar terbukti tanpa masuk.
+491ef64ecb53af4371082cd6145d5face22279fc4d95d008a2a2b1138531091c access=public authorization=public-repository rights=unknown
+2edd777b6caa8505a7db80ec9cf739fb02464f4ace4a74bac3b5e870bf8802fd access=public authorization=public-repository rights=unknown
+# --- Kuramanime v44: putar terbukti tanpa masuk.
+727b97268232e87605c77d4f463c54f911dcefc830cdba210bf7ea5808ab9060 access=public authorization=public-repository rights=unknown
+ce36536f55d727a217c95bc2fc9aa0c2710483e8fd2ba926f2787279efb80cb8 access=public authorization=public-repository rights=unknown
+# --- Dubbindo v5: putar terbukti tanpa masuk.
+92257686d21d180f6160562968da4a59a8ff025ce99c03f4c09f14603375d0f9 access=public authorization=public-repository rights=unknown
+b109d53d76a5b760480aa32144e2be3335460b266a6b879af87be1809c18c96d access=public authorization=public-repository rights=unknown
+# --- Otakudesu v21: putar terbukti tanpa masuk.
+3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 access=public authorization=public-repository rights=unknown
+0144bbb2204b9c4442c1b776413e6115ecb31e620b3cd2f943ebcb8c21921cbb access=public authorization=public-repository rights=unknown
+# --- Samehadaku v29: putar terbukti tanpa masuk.
+33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e access=public authorization=public-repository rights=unknown
+407b0f96be826f19a3f1a4f413e1ef7a803d7cd4a44b91b4faec92a140835acb access=public authorization=public-repository rights=unknown

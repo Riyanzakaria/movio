@@ -33,6 +33,9 @@ object LibraryDatabase {
     @Volatile
     private var cachedIdentityStore: SqliteIdentityStore? = null
 
+    @Volatile
+    private var cachedRegistryStore: RegistryStore? = null
+
     fun store(context: Context): SqliteLibraryStore {
         cachedStore?.let { return it }
         synchronized(this) {
@@ -50,6 +53,17 @@ object LibraryDatabase {
             cachedIdentityStore?.let { return it }
             val created = SqliteIdentityStore(store(context).database)
             cachedIdentityStore = created
+            return created
+        }
+    }
+
+    /** Penyimpanan registry provider & repository di atas basis data yang sama. */
+    fun registryStore(context: Context): RegistryStore {
+        cachedRegistryStore?.let { return it }
+        synchronized(this) {
+            cachedRegistryStore?.let { return it }
+            val created = RegistryStore(store(context).database)
+            cachedRegistryStore = created
             return created
         }
     }

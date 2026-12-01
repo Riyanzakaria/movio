@@ -81,13 +81,36 @@ val generateRuntimeKeys by tasks.registering {
             else grantEntries.joinToString(", ", "mapOf(", ")")
 
         // Kunci publik per repository: "<repoId> <base64 X.509 RSA>".
+        // Dua berkas sumber digabung ke peta yang sama: repo-keys.txt
+        // (repository mitra) dan seed-keys.txt (sumber daftar awal milik
+        // operator sendiri) — dipisah supaya repo-keys.txt tidak berubah.
         val repoEntries = mutableListOf<String>()
-        for (line in file("keys/repo-keys.txt").readLines()) {
-            val m = Regex("^([A-Za-z0-9._-]+)\\s+(\\S+)$").find(line) ?: continue
-            repoEntries += "\"${esc(m.groupValues[1])}\" to \"${esc(m.groupValues[2])}\""
+        for (keysFile in listOf("keys/repo-keys.txt", "keys/seed-keys.txt")) {
+            val f = file(keysFile)
+            if (!f.exists()) continue
+            for (line in f.readLines()) {
+                val m = Regex("^([A-Za-z0-9._-]+)\\s+(\\S+)$").find(line) ?: continue
+                repoEntries += "\"${esc(m.groupValues[1])}\" to \"${esc(m.groupValues[2])}\""
+            }
         }
         val repoExpr = if (repoEntries.isEmpty()) "emptyMap()"
             else repoEntries.joinToString(", ", "mapOf(", ")")
+
+        // Klasifikasi per artefak: "<sha256> access=<k> authorization=<k> rights=<k>".
+        val classEntries = mutableListOf<String>()
+        val classFile = file("keys/classification.txt")
+        if (classFile.exists()) {
+            for (line in classFile.readLines()) {
+                val m = Regex("^([0-9a-fA-F]{64})\\s+(.*)$").find(line) ?: continue
+                val rest = m.groupValues[2]
+                val acc = Regex("access=(\\S+)").find(rest)?.groupValues?.get(1) ?: ""
+                val aut = Regex("authorization=(\\S+)").find(rest)?.groupValues?.get(1) ?: ""
+                val rig = Regex("rights=(\\S+)").find(rest)?.groupValues?.get(1) ?: ""
+                classEntries += "\"${esc(m.groupValues[1])}\" to ClassificationSpec(\"${esc(acc)}\", \"${esc(aut)}\", \"${esc(rig)}\")"
+            }
+        }
+        val classExpr = if (classEntries.isEmpty()) "emptyMap()"
+            else classEntries.joinToString(", ", "mapOf(", ")")
 
         val jsBridge = (findProperty("jsBridge")?.toString() == "true").toString()
 
@@ -96,6 +119,7 @@ val generateRuntimeKeys by tasks.registering {
             .replace("__PINS__", pinExpr)
             .replace("__GRANTS__", grantExpr)
             .replace("__REPO_KEYS__", repoExpr)
+            .replace("__CLASSIFICATION__", classExpr)
             .replace("__JSBRIDGE__", jsBridge)
         val dest = File(runtimeGenSrc.get().asFile, "id/streamingmodular/companion/Keys.kt")
         dest.parentFile.mkdirs()

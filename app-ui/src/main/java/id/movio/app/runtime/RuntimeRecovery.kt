@@ -76,7 +76,9 @@ object RuntimeRecovery {
     suspend fun foregroundWatch(context: Context) {
         val app = context.applicationContext
         val state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(app) }
-        if (foregroundWatchNeedsRecovery(state, seedTrigger != null)) {
+        val fillable = seedTrigger != null ||
+            (registryHasContent?.invoke(app) == true)
+        if (foregroundWatchNeedsRecovery(state, fillable)) {
             ensure(app)
         }
     }
@@ -89,9 +91,35 @@ object RuntimeRecovery {
     @Volatile
     var seedTrigger: ((Context) -> Unit)? = null
 
+    /**
+     * Pemulih registry permanen, dipasang oleh MainActivity: mengembalikan
+     * provider yang tercatat permanen tetapi hilang dari runtime (proses
+     * pembantu lahir kembali kosong). Mengembalikan true bila pemulihan
+     * dijalankan. Berbeda dengan pengisi bangku, ini bagian dari produk —
+     * ada di semua varian.
+     */
+    @Volatile
+    var registryRestorer: (suspend (Context) -> Boolean)? = null
+
+    /** Pemeriksa cepat "ingatan permanen punya provider aktif" untuk penjaga berkala. */
+    @Volatile
+    var registryHasContent: ((Context) -> Boolean)? = null
+
     /** Apakah varian ini punya pengisi registri yang bisa mengisi keadaan kosong. */
     val hasSeedFiller: Boolean
         get() = seedTrigger != null
+
+    /**
+     * Penanda murah "registry permanen berisi" untuk jalur kesiapan katalog
+     * yang tidak memegang Context. Dinyalakan MainActivity saat mulai dan
+     * oleh pemulih registry setiap kali ia membaca ingatan permanen.
+     */
+    @Volatile
+    var registryFillerPresent: Boolean = false
+
+    /** Ada pengisi registri apa pun (bangku atau permanen) yang bisa mengisi keadaan kosong. */
+    val hasRegistryFiller: Boolean
+        get() = hasSeedFiller || registryFillerPresent
 
     /**
      * Menunggu runtime benar-benar siap dipakai katalog: server menjawab
@@ -107,7 +135,7 @@ object RuntimeRecovery {
             val now = android.os.SystemClock.elapsedRealtime()
             if (now > deadline) return false
             val state = withContext(Dispatchers.IO) { RuntimeStatus.fetch(app) }
-            if (runtimeReady(state, hasSeedFiller)) return true
+            if (runtimeReady(state, hasRegistryFiller)) return true
             if (now - lastRecoveryRequest >= 3_000L) {
                 requestRecovery(app)
                 lastRecoveryRequest = now
@@ -164,6 +192,17 @@ object RuntimeRecovery {
             }
         }
         var recovered = before !is RuntimeState.Connected && after is RuntimeState.Connected
+        // Registry permanen didahulukan dari pengisi bangku: provider milik
+        // pengguna dipulihkan dari artefak tersimpannya lebih dulu; pengisi
+        // bangku hanya berjalan bila sesudah itu registri tetap kosong.
+        val restorer = registryRestorer
+        if (after is RuntimeState.Connected && restorer != null) {
+            val restored = runCatching { restorer(app) }.getOrDefault(false)
+            if (restored) {
+                recovered = true
+                after = withContext(Dispatchers.IO) { RuntimeStatus.fetch(app) }
+            }
+        }
         val connected = after as? RuntimeState.Connected
         val trigger = seedTrigger
         if (connected != null && trigger != null && connected.providerNames.isEmpty()) {

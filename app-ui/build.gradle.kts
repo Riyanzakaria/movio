@@ -18,6 +18,17 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // Alamat sumber daftar awal (seed), dipisah ";" — dicoba berurutan
+        // saat bootstrap. Dua alamat menunjuk sumber yang sama lewat dua
+        // jalur penerbitan, jadi satu jalur padam tidak mengosongkan
+        // aplikasi. Hosting sumbernya sendiri adalah keputusan pemilik
+        // proyek; alamat ini adalah tempat yang akan ia pakai.
+        buildConfigField(
+            "String",
+            "SEED_SOURCES",
+            "\"https://raw.githubusercontent.com/Riyanzakaria/movio-seed/main/seed.json;" +
+                "https://cdn.jsdelivr.net/gh/Riyanzakaria/movio-seed@main/seed.json\"",
+        )
     }
 
     buildTypes {
@@ -37,11 +48,20 @@ android {
         // bisa langsung dicoba di perangkat tanpa langkah impor dari luar.
         create("bench") {
             dimension = "channel"
+            // Bangku: sumber daftar awal di-host di mesin bangku yang sama
+            // (10.0.2.2 = host dari sudut pandang emulator), dua alamat
+            // pada dua port supaya jalur cadangan ikut terbukti.
+            buildConfigField(
+                "String",
+                "SEED_SOURCES",
+                "\"http://10.0.2.2:18081/seed.json;http://10.0.2.2:18082/seed.json\"",
+            )
         }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Pustaka native runtime (Chaquopy, QuickJS) diekstrak saat pemasangan —

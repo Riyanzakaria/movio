@@ -26,6 +26,42 @@ data class ProviderInfo(
     val lang: String,
     val license: String,
     val supportedTypes: List<String>,
+    /** Versi plugin menurut manifestnya (0 bila tidak dinyatakan). */
+    val version: Int = 0,
+    /** Kelas akses dari data klasifikasi runtime ("public", "authentication-required", …); null = belum diklasifikasikan. */
+    val access: String? = null,
+    /** Kelas otorisasi dari data klasifikasi runtime; null = belum diklasifikasikan. */
+    val authorization: String? = null,
+    /** Kelas hak konten dari data klasifikasi runtime; null = belum diklasifikasikan. */
+    val rights: String? = null,
+    /** Tingkat bukti yang diamati runtime ("loaded"/"executed"/"resolved"); null pada runtime lama. */
+    val proofStage: String? = null,
+    /** Repository asal impor bernama; null untuk impor berkas/pin lepas. */
+    val repoId: String? = null,
+    val fileSha256: String = "",
+    val contentSha256: String = "",
+)
+
+/**
+ * Laporan impor lengkap dari runtime — bentuk yang dipakai Hasil Import:
+ * kegagalan membawa kode galat terstruktur runtime, bukan pesan generik.
+ */
+data class ImportReport(
+    val ok: Boolean,
+    val providerIds: List<String>,
+    val fileSha256: String?,
+    val contentSha256: String?,
+    val trustMode: String?,
+    val errorCode: String?,
+    val errorMessage: String?,
+)
+
+/** Satu baris laporan pemulihan registry dari runtime. */
+data class RestoreItem(
+    val file: String,
+    val ok: Boolean,
+    val errorCode: String?,
+    val providerIds: List<String>,
 )
 
 /**
@@ -40,6 +76,21 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
     }
 
     override fun importArtifact(artifactName: String, bytes: ByteArray, repositoryId: String?): ProviderId {
+        val report = importArtifactDetailed(artifactName, bytes, repositoryId)
+        val first = report.providerIds.firstOrNull()
+        if (!report.ok || first == null) {
+            // Kode galat terstruktur runtime diteruskan — kegagalan impor
+            // tanpa kode adalah bukti yang tidak bisa dipakai untuk diagnosis.
+            throw CompanionCallException(
+                report.errorCode ?: "IMPORT_FAILED",
+                report.errorMessage ?: "Impor $artifactName tidak mendaftarkan provider.",
+            )
+        }
+        return ProviderId(first)
+    }
+
+    /** Impor yang mengembalikan laporan utuh runtime (untuk Hasil Import). */
+    fun importArtifactDetailed(artifactName: String, bytes: ByteArray, repositoryId: String?): ImportReport {
         val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         val payload = JSONObject()
@@ -47,12 +98,48 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
             .put("expectedSha256", sha)
         if (repositoryId != null) payload.put("repoId", repositoryId)
         val body = request("POST", CompanionEndpoints.PATH_IMPORT, payload)
-        val ids = body.optJSONArray("providers")
-        val first = if (ids != null && ids.length() > 0) ids.optString(0) else ""
-        if (!body.optBoolean("ok") || first.isEmpty()) {
-            throw CompanionCallException("IMPORT_FAILED", "Impor $artifactName tidak mendaftarkan provider.")
+        val ids = mutableListOf<String>()
+        body.optJSONArray("providers")?.let { a -> for (i in 0 until a.length()) ids += a.optString(i) }
+        return ImportReport(
+            ok = body.optBoolean("ok"),
+            providerIds = ids,
+            fileSha256 = body.optString("sha256").ifEmpty { null },
+            contentSha256 = body.optString("contentSha256").ifEmpty { null },
+            trustMode = body.optString("trustMode").ifEmpty { null },
+            errorCode = body.optString("errorCode").ifEmpty { null },
+            errorMessage = body.optString("error").ifEmpty { null },
+        )
+    }
+
+    /**
+     * Meminta runtime memulihkan registry dari artefak tersimpannya.
+     * [disabledContentShas] = hash isi provider nonaktif — dilewati runtime
+     * tanpa dimuat. Mengembalikan laporan per berkas.
+     */
+    fun restoreRegistry(disabledContentShas: List<String>): List<RestoreItem> {
+        val payload = JSONObject().put("disabled", org.json.JSONArray(disabledContentShas))
+        val body = request("POST", CompanionEndpoints.PATH_RESTORE, payload, readTimeoutMs = 130_000)
+        val arr = body.optJSONArray("results") ?: return emptyList()
+        val out = mutableListOf<RestoreItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val ids = mutableListOf<String>()
+            o.optJSONArray("providers")?.let { a -> for (j in 0 until a.length()) ids += a.optString(j) }
+            out += RestoreItem(
+                file = o.optString("file"),
+                ok = o.optBoolean("ok"),
+                errorCode = o.optString("errorCode").ifEmpty { null },
+                providerIds = ids,
+            )
         }
-        return ProviderId(first)
+        return out
+    }
+
+    /** Meminta runtime menghapus artefak tersimpan + provider darinya. */
+    fun deleteArtifact(fileName: String): Boolean {
+        val payload = JSONObject().put("fileName", fileName)
+        val body = request("POST", CompanionEndpoints.PATH_DELETE, payload)
+        return body.optBoolean("ok")
     }
 
     override fun providers(): List<ProviderDescriptor> = providersInfo().map {
@@ -62,7 +149,14 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
             ecosystem = "CloudStream",
             // Provider yang terdaftar di runtime sudah termuat dan bisa dipanggil.
             technicalClass = TechnicalClass.Compatible,
-            proofStage = ProofStage.Loaded,
+            proofStage = when (it.proofStage) {
+                "executed" -> ProofStage.Executed
+                "resolved" -> ProofStage.Resolved
+                "playback-verified" -> ProofStage.PlaybackVerified
+                "imported" -> ProofStage.Imported
+                "analyzed" -> ProofStage.Analyzed
+                else -> ProofStage.Loaded
+            },
         )
     }
 
@@ -89,6 +183,14 @@ class HttpCompanionClient(private val token: String) : CompanionClient {
                 lang = o.optString("lang"),
                 license = o.optString("license", "unverified"),
                 supportedTypes = types,
+                version = o.optInt("version", 0),
+                access = o.optString("access").ifEmpty { null },
+                authorization = o.optString("authorization").ifEmpty { null },
+                rights = o.optString("rights").ifEmpty { null },
+                proofStage = o.optString("proofStage").ifEmpty { null },
+                repoId = if (o.isNull("repoId")) null else o.optString("repoId").ifEmpty { null },
+                fileSha256 = o.optString("fileSha256"),
+                contentSha256 = o.optString("contentSha256"),
             )
         }
         return out

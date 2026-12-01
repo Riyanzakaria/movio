@@ -398,3 +398,38 @@ val CloseIcon: ImageVector = ImageVector.Builder(
     fill = SolidColor(MovioColors.TextPrimary),
 ).build()
 
+
+/** Tambah — tanda plus sederhana (untuk aksi Tambah Repository). */
+val PlusIcon: ImageVector = ImageVector.Builder(
+    name = "Tambah", defaultWidth = 24.dp, defaultHeight = 24.dp,
+    viewportWidth = 24f, viewportHeight = 24f,
+).addPath(
+    pathData = androidx.compose.ui.graphics.vector.PathData {
+        moveTo(11f, 5f); lineTo(13f, 5f); lineTo(13f, 11f); lineTo(19f, 11f)
+        lineTo(19f, 13f); lineTo(13f, 13f); lineTo(13f, 19f); lineTo(11f, 19f)
+        lineTo(11f, 13f); lineTo(5f, 13f); lineTo(5f, 11f); lineTo(11f, 11f)
+        close()
+    },
+    fill = SolidColor(MovioColors.TextPrimary),
+).build()
+
+/** Info — huruf i di dalam lingkaran (untuk Dialog Info Otorisasi). */
+val InfoIcon: ImageVector = ImageVector.Builder(
+    name = "Info", defaultWidth = 24.dp, defaultHeight = 24.dp,
+    viewportWidth = 24f, viewportHeight = 24f,
+).addPath(
+    pathData = androidx.compose.ui.graphics.vector.PathData {
+        moveTo(12f, 2f)
+        arcTo(10f, 10f, 0f, true, true, 12f, 22f)
+        arcTo(10f, 10f, 0f, true, true, 12f, 2f)
+        close()
+        moveTo(12f, 4f)
+        arcTo(8f, 8f, 0f, true, false, 12f, 20f)
+        arcTo(8f, 8f, 0f, true, false, 12f, 4f)
+        close()
+        moveTo(11f, 10f); lineTo(13f, 10f); lineTo(13f, 17f); lineTo(11f, 17f); close()
+        moveTo(11f, 6.5f); lineTo(13f, 6.5f); lineTo(13f, 8.5f); lineTo(11f, 8.5f); close()
+    },
+    fill = SolidColor(MovioColors.TextPrimary),
+    pathFillType = PathFillType.EvenOdd,
+).build()
