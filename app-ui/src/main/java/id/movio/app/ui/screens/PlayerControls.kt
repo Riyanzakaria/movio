@@ -70,6 +70,9 @@ import id.movio.app.ui.components.PauseIcon
 import id.movio.app.ui.components.PipIcon
 import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PrevIcon
+import id.movio.app.ui.components.QualityIcon
+import id.movio.app.ui.components.SpeedIcon
+import id.movio.app.ui.components.SubtitleIcon
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioScrim
@@ -772,14 +775,17 @@ private fun ControlsOverlay(
                     ) {
                         ControlButton(
                             label = if (state.qualityLabel.isNotBlank()) "Kualitas ${state.qualityLabel}" else "Kualitas",
+                            icon = QualityIcon,
                             modifier = Modifier.weight(1f),
                         ) { actions.openSheet(PlayerSheet.Quality) }
                         ControlButton(
                             label = "Audio & Subtitle",
+                            icon = SubtitleIcon,
                             modifier = Modifier.weight(1f),
                         ) { actions.openSheet(PlayerSheet.AudioSubtitle) }
                         ControlButton(
                             label = "Kecepatan",
+                            icon = SpeedIcon,
                             modifier = Modifier.weight(1f),
                         ) { actions.openSheet(PlayerSheet.Speed) }
                         ControlButton(
@@ -802,7 +808,7 @@ private fun ControlsOverlay(
 
 /**
  * Bilah seek gambar-sendiri: rel 4dp (6dp saat scrub), penanda buffer,
- * rel aktif koral, thumb lingkaran yang berpusat tepat di rel. Komponen
+ * rel aktif putih terang DS v1.4, thumb lingkaran yang berpusat tepat di rel. Komponen
  * Slider bawaan Material3 digambar dengan rel aktif tebal bergaya pil
  * yang tidak bisa dikendalikan dari tema — itulah batang raksasa di
  * tangkapan HP riyan 1 Des; menggambar sendiri membuat bentuknya milik

@@ -290,7 +290,7 @@ fun ProfilScreen(
                 }
                 renameError?.let { error ->
                     Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.Warning)
+                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.TextValue)
                 }
             }
         }

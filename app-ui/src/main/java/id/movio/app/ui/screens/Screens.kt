@@ -75,6 +75,7 @@ import id.movio.domain.HomeCardItem
 import id.movio.domain.HomeCardRatio
 import id.movio.domain.HomeChipSelection
 import id.movio.domain.HomeSectionSpec
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.LibraryFormat
 import id.movio.domain.LoadDeadlines
 import id.movio.domain.RefreshPolicy
@@ -83,7 +84,6 @@ import id.movio.domain.ResumePolicy
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleGrouper
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import id.movio.domain.WatchlistEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -271,7 +271,7 @@ fun BerandaScreen(
                     tmdbBackdropsByTitleKey = backdropMap,
                     tmdbGenresByTitleKey = genreMap,
                     tmdbVoteByTitleKey = voteMap,
-                    heroLimit = 4,
+                    heroLimit = 3,
                 )
             }
 
@@ -283,8 +283,6 @@ fun BerandaScreen(
                         HomeChipSelection.DONGHUA to "Donghua",
                         HomeChipSelection.FILM to "Film",
                         HomeChipSelection.SERIES to "Serial",
-                        HomeChipSelection.DRAMA_ASIA to "Drama Asia",
-                        HomeChipSelection.CARTOON to "Kartun",
                     )
                     for ((chip, label) in order) {
                         if ((assembled.kindCounts[chip] ?: 0) > 0) {
@@ -293,6 +291,13 @@ fun BerandaScreen(
                     }
                 }
             }
+            val filterProviders = remember(outcome.rails) {
+                outcome.rails
+                    .map { it.providerId to it.providerName }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase() }
+            }
+            val hasMoreFilter = filter.kind != null || filter.language != null || filter.hiddenHomeProviderIds.isNotEmpty()
 
             val listState = TabStateStore.homeListState
             val heroThresholdPx = with(LocalDensity.current) { 360.dp.toPx() }
@@ -330,11 +335,14 @@ fun BerandaScreen(
                                     selectedChip = selectedChip,
                                     availableChips = availableChips,
                                     activeGenre = activeGenre,
-                                    hasMoreFilter = filter.kind != null || filter.language != null,
+                                    hasMoreFilter = hasMoreFilter,
                                     isSaved = { key -> key in savedKeys },
                                     onSelectChip = { chip ->
                                         selectedChip = chip
                                         activeGenre = null
+                                        if (filter.kind != null) {
+                                            onFilterChange(filter.copy(kind = null))
+                                        }
                                     },
                                     onOpenGenrePicker = { showGenreSheet = true },
                                     onClearGenre = { activeGenre = null },
@@ -378,10 +386,13 @@ fun BerandaScreen(
                                         selectedChip = selectedChip,
                                         availableChips = availableChips,
                                         activeGenre = activeGenre,
-                                        hasMoreFilter = filter.kind != null || filter.language != null,
+                                        hasMoreFilter = hasMoreFilter,
                                         onSelectChip = { chip ->
                                             selectedChip = chip
                                             activeGenre = null
+                                            if (filter.kind != null) {
+                                                onFilterChange(filter.copy(kind = null))
+                                            }
                                         },
                                         onOpenGenrePicker = { showGenreSheet = true },
                                         onClearGenre = { activeGenre = null },
@@ -479,10 +490,13 @@ fun BerandaScreen(
                                     selectedChip = selectedChip,
                                     availableChips = availableChips,
                                     activeGenre = activeGenre,
-                                    hasMoreFilter = filter.kind != null || filter.language != null,
+                                    hasMoreFilter = hasMoreFilter,
                                     onSelectChip = { chip ->
                                         selectedChip = chip
                                         activeGenre = null
+                                        if (filter.kind != null) {
+                                            onFilterChange(filter.copy(kind = null))
+                                        }
                                     },
                                     onOpenGenrePicker = { showGenreSheet = true },
                                     onClearGenre = { activeGenre = null },
@@ -500,12 +514,12 @@ fun BerandaScreen(
                 FilterSheet(
                     current = filter,
                     languages = assembled.availableLanguages,
+                    providers = filterProviders,
+                    selectedChip = selectedChip,
                     onDismiss = { showFilterSheet = false },
-                    onApply = { updated ->
+                    onApply = { updated, updatedChip ->
                         onFilterChange(updated)
-                        if (updated.kind != null) {
-                            selectedChip = HomeChipSelection.ALL
-                        }
+                        selectedChip = updatedChip
                     },
                 )
             }
@@ -523,7 +537,7 @@ fun BerandaScreen(
                 SapuanDialog(
                     onDismissRequest = { deleteCandidate = null },
                     title = "Hapus dari Lanjutkan Menonton?",
-                    bodyText = "Kemajuan tonton untuk ${TitleNameCleaner.clean(row.titleName).name} akan dihapus dari daftar ini.",
+                    bodyText = "Kemajuan tonton untuk ${HomeTitleNormalizer.parse(row.titleName).cleanTitle} akan dihapus dari daftar ini.",
                     confirmLabel = "Hapus",
                     isDestructive = true,
                     onConfirm = {
@@ -561,7 +575,7 @@ private fun ContinueWatchingSection(
             horizontalArrangement = Arrangement.spacedBy(MovioSpacing.RailGap),
         ) {
             items(rows, key = { "${it.titleKey}|${it.episodeIndex}" }) { row ->
-                val clean = TitleNameCleaner.clean(row.titleName).name
+                val clean = HomeTitleNormalizer.parse(row.titleName).cleanTitle
                 val epNum = row.episodeNumber ?: (row.episodeIndex + 1).takeIf { row.kind != TitleKind.MOVIE }
                 val progress = if (row.durationMs > 0L) {
                     (row.positionMs.toFloat() / row.durationMs.toFloat()).coerceIn(0.03f, 0.99f)

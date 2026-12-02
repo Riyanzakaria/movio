@@ -65,6 +65,7 @@ import id.movio.app.data.UserFacingError
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.ui.components.ArrowUpRightIcon
+import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.CloseIcon
 import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.GroupedTitleCard
@@ -72,6 +73,7 @@ import id.movio.app.ui.components.HistoryIcon
 import id.movio.app.ui.components.MovioTabHeader
 import id.movio.app.ui.components.PosterImage
 import id.movio.app.ui.components.PosterMachineView
+import id.movio.app.ui.components.PosterSkeleton
 import id.movio.app.ui.components.SapuanPrimaryButton
 import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.components.kindLabel
@@ -82,32 +84,23 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilter
 import id.movio.domain.CatalogFilterState
 import id.movio.domain.GroupedTitle
+import id.movio.domain.HomeAssembler
 import id.movio.domain.HomeChipSelection
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.LoadDeadlines
 import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleGrouper
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import kotlinx.coroutines.CancellationException
 
 private val categoryChipOptions = listOf(
     HomeChipSelection.ALL to "Semua",
     HomeChipSelection.ANIME to "Anime",
+    HomeChipSelection.DONGHUA to "Donghua",
     HomeChipSelection.FILM to "Film",
     HomeChipSelection.SERIES to "Serial",
-    HomeChipSelection.DRAMA_ASIA to "Drama Asia",
-    HomeChipSelection.CARTOON to "Kartun",
 )
-
-private fun chipToKind(chip: HomeChipSelection): TitleKind? = when (chip) {
-    HomeChipSelection.ANIME -> TitleKind.ANIME
-    HomeChipSelection.FILM -> TitleKind.MOVIE
-    HomeChipSelection.SERIES -> TitleKind.SERIES
-    HomeChipSelection.DRAMA_ASIA -> TitleKind.ASIAN_DRAMA
-    HomeChipSelection.CARTOON -> TitleKind.CARTOON
-    else -> null
-}
 
 @Composable
 fun CariScreen(
@@ -365,19 +358,20 @@ fun CariScreen(
                                 .padding(horizontal = 16.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = SearchIcon,
-                                contentDescription = null,
-                                tint = MovioColors.TextPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = "Lihat semua hasil untuk \"${query.trim()}\"",
                                 style = MovioType.Label,
                                 color = MovioColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = ChevronRightIcon,
+                                contentDescription = null,
+                                tint = MovioColors.TextMuted,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -388,14 +382,14 @@ fun CariScreen(
                 val genreName = selectedGenre!!
                 val tmdbGenresMap = remember(tmdbHints) { tmdbHints.mapValues { it.value.genres } }
                 val matchingGroups = remember(catalogItems, genreName, categoryChip, tmdbGenresMap) {
-                    val kind = chipToKind(categoryChip)
                     val matched = catalogItems.filter { item ->
-                        if (kind != null && item.kind != kind) return@filter false
-                        val clean = TitleNameCleaner.clean(item.name).name
+                        if (!HomeAssembler.matchesChip(item, categoryChip)) return@filter false
+                        val clean = HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle
                         val key = TitleGrouper.keyFor(clean, item.kind, item.year)
                         val itemGenres = item.genres + tmdbGenresMap[key].orEmpty()
                         itemGenres.any { it.equals(genreName, ignoreCase = true) } ||
-                            kindLabel(item.kind).equals(genreName, ignoreCase = true)
+                            HomeAssembler.kindDisplayLabel(item.kind, HomeAssembler.isDonghuaSource(item))
+                                .equals(genreName, ignoreCase = true)
                     }
                     TitleGrouper.group(matched)
                 }
@@ -452,22 +446,15 @@ fun CariScreen(
             }
 
             ui is SearchUi.Loading -> {
-                Box(
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Mencari di semua sumber...",
-                            style = MovioType.Headline,
-                            color = MovioColors.TextPrimary,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Mohon tunggu sebentar",
-                            style = MovioType.BodySmall,
-                            color = MovioColors.TextSecondary,
-                        )
+                    items(9, key = { "skel_$it" }) {
+                        PosterSkeleton()
                     }
                 }
             }
@@ -483,8 +470,11 @@ fun CariScreen(
 
             ui is SearchUi.Ready -> {
                 val readyOutcome = ui.outcome
-                val filteredGroups = remember(readyOutcome.groups, filter) {
-                    CatalogFilter.visibleGroups(readyOutcome.groups, filter)
+                val filteredGroups = remember(readyOutcome.groups, filter, categoryChip) {
+                    CatalogFilter.visibleGroups(readyOutcome.groups, filter).filter { group ->
+                        categoryChip == HomeChipSelection.ALL ||
+                            group.sources.any { HomeAssembler.matchesChip(it, categoryChip) }
+                    }
                 }
                 if (readyOutcome.noProviders) {
                     EmptyState(
@@ -517,26 +507,42 @@ fun CariScreen(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Tidak ditemukan hasil untuk \"${query.trim()}\"",
+                            text = "Tidak ada hasil untuk \"${query.trim()}\"",
                             style = MovioType.Headline,
                             color = MovioColors.TextPrimary,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Periksa ejaan atau coba kata kunci judul lain.",
+                            text = "Periksa ejaannya, atau coba kata kunci lain — misalnya sebagian judul atau nama tokohnya. Kamu juga bisa menelusuri kategori tanpa mengetik.",
                             style = MovioType.BodySmall,
                             color = MovioColors.TextSecondary,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(20.dp))
                         SapuanPrimaryButton(
-                            text = "Cari Kata Lain",
+                            text = "Jelajahi Kategori",
                             onClick = {
                                 query = ""
+                                selectedGenre = null
                                 TabStateStore.searchUiState.value = SearchUi.Idle
-                                runCatching { focusRequester.requestFocus() }
+                                focusManager.clearFocus()
                             },
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Hapus pencarian",
+                            style = MovioType.Label,
+                            color = MovioColors.TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(MovioRadius.Chip))
+                                .clickable {
+                                    query = ""
+                                    selectedGenre = null
+                                    TabStateStore.searchUiState.value = SearchUi.Idle
+                                    runCatching { focusRequester.requestFocus() }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
                 } else {
@@ -572,26 +578,31 @@ fun CariScreen(
                 // Keadaan diam (idle): Terakhir Dicari + Jelajahi Kategori (ubin mozaik 3 poster).
                 val tmdbGenresMap = remember(tmdbHints) { tmdbHints.mapValues { it.value.genres } }
                 val rawGenreTiles = remember(catalogItems, tmdbGenresMap, categoryChip) {
-                    val kind = chipToKind(categoryChip)
-                    val fromGenres = SapuanLogic.buildGenreTiles(catalogItems, tmdbGenresMap, kindFilter = kind)
+                    val chipFiltered = catalogItems.filter { HomeAssembler.matchesChip(it, categoryChip) }
+                    val fromGenres = SapuanLogic.buildGenreTiles(chipFiltered, tmdbGenresMap, kindFilter = null)
                     if (fromGenres.isNotEmpty()) {
                         fromGenres
                     } else {
                         // Jika provider belum mengisi genre sama sekali dan TMDB tidak aktif,
                         // bentuk mozaik 3 poster nyata dari kategori jenis yang tersedia di katalog.
-                        val kindBuckets: Map<String, List<SourceTitle>> = catalogItems
-                            .filter { kind == null || it.kind == kind }
-                            .groupBy { kindLabel(it.kind) }
+                        val kindBuckets: Map<String, List<SourceTitle>> = chipFiltered
+                            .groupBy { HomeAssembler.kindDisplayLabel(it.kind, HomeAssembler.isDonghuaSource(it)) }
                             .filterKeys { it.isNotBlank() }
                         kindBuckets.entries.mapIndexed { idx, entry ->
                             val label = entry.key
                             val list = entry.value
                             val posters = list.mapNotNull { it.posterUrl?.takeIf(String::isNotBlank) }.distinct().take(3)
+                            val fallbacks = List(3) { slot ->
+                                val c = list.getOrNull(slot % list.size)
+                                val cleanTitle = c?.let { HomeTitleNormalizer.parse(it.name, it.providerLang).cleanTitle } ?: label
+                                cleanTitle to (c?.year ?: slot)
+                            }
                             GenreCategoryTile(
                                 genre = label,
-                                titleCount = list.distinctBy { TitleNameCleaner.clean(it.name).name }.size,
+                                titleCount = list.distinctBy { HomeTitleNormalizer.parse(it.name, it.providerLang).cleanTitle }.size,
                                 posterUrls = List(3) { slot -> posters.getOrNull(slot) },
                                 gradientVariant = idx % 5,
+                                posterFallbackTitles = fallbacks,
                             )
                         }
                     }
@@ -805,8 +816,13 @@ private fun GenreMosaicTile(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
+                        val fallback = tile.posterFallbackTitles.getOrNull(idx)
                         PosterMachineView(
-                            spec = PosterMachine.spec(tile.genre, tile.genre, idx),
+                            spec = PosterMachine.spec(
+                                title = fallback?.first ?: tile.genre,
+                                genre = tile.genre,
+                                year = fallback?.second ?: idx,
+                            ),
                             showText = false,
                             modifier = Modifier.fillMaxSize(),
                         )

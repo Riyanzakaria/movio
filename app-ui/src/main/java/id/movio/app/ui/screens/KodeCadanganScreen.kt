@@ -176,7 +176,7 @@ fun KodeCadanganScreen(
                 Text(
                     text = message,
                     style = MovioType.Caption,
-                    color = if (copyFailed) MovioColors.Danger else MovioColors.Success,
+                    color = if (copyFailed) MovioColors.TextValue else MovioColors.TextPrimary,
                 )
             }
             Spacer(modifier = Modifier.height(MovioSpacing.Md))
@@ -192,7 +192,7 @@ fun KodeCadanganScreen(
             }
             shareMessage?.let { message ->
                 Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                Text(text = message, style = MovioType.Caption, color = MovioColors.Danger)
+                Text(text = message, style = MovioType.Caption, color = MovioColors.TextValue)
             }
             Spacer(modifier = Modifier.height(MovioSpacing.Lg))
             Surface(
@@ -207,7 +207,7 @@ fun KodeCadanganScreen(
                     Icon(
                         imageVector = AlertIcon,
                         contentDescription = null,
-                        tint = MovioColors.Warning,
+                        tint = MovioColors.TextValue,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.size(MovioSpacing.Md))

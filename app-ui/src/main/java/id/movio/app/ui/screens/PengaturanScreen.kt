@@ -94,7 +94,6 @@ fun PengaturanScreen(
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(SettingsSubPage.MAIN) }
     var showAdultConfirm by remember { mutableStateOf(false) }
-    var showClearCacheConfirm by remember { mutableStateOf(false) }
     var showSubtitleLangSheet by remember { mutableStateOf(false) }
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var cacheNotice by remember { mutableStateOf<String?>(null) }
@@ -223,7 +222,18 @@ fun PengaturanScreen(
                                     .clip(RoundedCornerShape(MovioRadius.Chip))
                                     .background(MovioColors.SurfaceChip)
                                     .border(1.dp, MovioColors.LineStrong, RoundedCornerShape(MovioRadius.Chip))
-                                    .clickable(enabled = cacheBytes > 0L) { showClearCacheConfirm = true }
+                                    .clickable(enabled = cacheBytes > 0L) {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                EpisodeFrameStore.clearAll(context)
+                                                TmdbRepository.clearCache(context)
+                                                runCatching { context.imageLoader.diskCache?.clear() }
+                                                runCatching { context.imageLoader.memoryCache?.clear() }
+                                            }
+                                            cacheNotice = "Cache telah dibersihkan."
+                                            refreshCacheSize()
+                                        }
+                                    }
                                     .padding(horizontal = 13.dp, vertical = 7.dp),
                             ) {
                                 Text(
@@ -497,29 +507,6 @@ fun PengaturanScreen(
                 showAdultConfirm = false
                 AppSettings.setShowAdult(context, true)
                 onFilterChange(filter.copy(showAdult = true))
-            },
-        )
-    }
-
-    if (showClearCacheConfirm) {
-        SapuanDialog(
-            onDismissRequest = { showClearCacheConfirm = false },
-            title = "Bersihkan cache sementara?",
-            bodyText = "Data poster sementara, bingkai episode, dan cache metadata TMDB dihapus. Riwayat dan judul tersimpanmu tetap utuh.",
-            confirmLabel = "Bersihkan",
-            isDestructive = true,
-            onConfirm = {
-                showClearCacheConfirm = false
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        EpisodeFrameStore.clearAll(context)
-                        TmdbRepository.clearCache(context)
-                        runCatching { context.imageLoader.diskCache?.clear() }
-                        runCatching { context.imageLoader.memoryCache?.clear() }
-                    }
-                    cacheNotice = "Cache telah dibersihkan."
-                    refreshCacheSize()
-                }
             },
         )
     }

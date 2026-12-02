@@ -262,7 +262,7 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                 )
                 sheetError?.let { error ->
                     Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.Warning)
+                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.TextValue)
                 }
                 Spacer(modifier = Modifier.height(MovioSpacing.Lg))
                 SapuanPrimaryButton(
@@ -278,7 +278,7 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                         Text(
                             text = "Hapus kontak",
                             style = MovioType.Label,
-                            color = MovioColors.Destructive,
+                            color = MovioColors.TextValue,
                         )
                     }
                 }

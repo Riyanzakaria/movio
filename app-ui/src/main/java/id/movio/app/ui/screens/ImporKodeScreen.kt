@@ -82,7 +82,7 @@ private fun ImportErrorCard(message: String) {
             Icon(
                 imageVector = AlertIcon,
                 contentDescription = null,
-                tint = MovioColors.Danger,
+                tint = MovioColors.TextValue,
                 modifier = Modifier.size(24.dp),
             )
             Spacer(modifier = Modifier.size(MovioSpacing.Md))
@@ -217,7 +217,7 @@ fun ImporKodeScreen(
         )
         fieldMessage?.let { message ->
             Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-            Text(text = message, style = MovioType.BodySmall, color = MovioColors.Danger)
+            Text(text = message, style = MovioType.BodySmall, color = MovioColors.TextValue)
         }
         Spacer(modifier = Modifier.height(MovioSpacing.Md))
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -399,7 +399,7 @@ fun ImporKodeScreen(
                         Icon(
                             imageVector = CheckCircleIcon,
                             contentDescription = null,
-                            tint = MovioColors.Success,
+                            tint = MovioColors.TextPrimary,
                             modifier = Modifier.size(24.dp),
                         )
                         Spacer(modifier = Modifier.size(MovioSpacing.Md))

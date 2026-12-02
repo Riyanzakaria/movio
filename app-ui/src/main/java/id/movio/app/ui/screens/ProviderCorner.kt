@@ -57,6 +57,7 @@ import id.movio.app.runtime.RuntimeStatus
 import id.movio.app.ui.components.AlertIcon
 import id.movio.app.ui.components.InfoIcon
 import id.movio.app.ui.components.LayersIcon
+import id.movio.app.ui.components.MovioMark
 import id.movio.app.ui.components.MovioTabHeader
 import id.movio.app.ui.components.ProviderSkeleton
 import id.movio.app.ui.components.SapuanDialog
@@ -82,6 +83,7 @@ data class ProviderRowUi(
     val record: ArtifactRecord,
     val registered: Boolean,
     val update: UpdateCandidate?,
+    val supportedTypes: List<String> = emptyList(),
 )
 
 /** Satu butir hasil impor yang baru selesai, untuk Dialog Hasil Import. */
@@ -128,8 +130,9 @@ class ProviderCornerModel(context: Context) {
         }
         val store = ProviderRuntime.store(app)
         val artifacts = runCatching { store.artifacts() }.getOrDefault(emptyList())
-        val runtimeIds = (runtime as? RuntimeState.Connected)?.providers?.map { it.id }?.toSet()
-            ?: emptySet()
+        val runtimeEntries = (runtime as? RuntimeState.Connected)?.providers.orEmpty()
+        val runtimeById = runtimeEntries.associateBy { it.id }
+        val runtimeIds = runtimeById.keys
         _state.value = _state.value.copy(
             loading = false,
             runtime = runtime,
@@ -138,6 +141,7 @@ class ProviderCornerModel(context: Context) {
                     record = record,
                     registered = record.providerId in runtimeIds,
                     update = updates[record.providerId],
+                    supportedTypes = runtimeById[record.providerId]?.supportedTypes.orEmpty(),
                 )
             },
             repositories = runCatching { store.repositories() }.getOrDefault(emptyList()),
@@ -378,7 +382,7 @@ fun ProviderScreen(
                 .padding(bottom = bottomClearance),
         ) {
             Text(
-                text = "Sumber katalog berasal dari daftar plugin di bawah ini. Nyalakan atau matikan masing-masing sumber sesuai kebutuhan.",
+                text = "Semua sumber berasal dari daftar plugin di bawah ini — pilih repository dan nyalakan sumber yang mau kamu tampilkan. Di Beranda dan Cari kamu cukup melihat judulnya — nama sumber hanya tampil di sini dan saat kamu memilih sumber.",
                 style = MovioType.BodySmall,
                 color = MovioColors.TextSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -425,7 +429,7 @@ fun ProviderScreen(
                             Icon(
                                 imageVector = AlertIcon,
                                 contentDescription = null,
-                                tint = MovioColors.Warning,
+                                tint = MovioColors.TextValue,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -502,10 +506,17 @@ fun ProviderScreen(
                         }
 
                         if (seedRows.isNotEmpty()) {
-                            GroupLabel("Daftar Bawaan")
+                            val seedRepo = repoById[SEED_REPO_ID]
+                            val seedSubtitle = seedRepo?.url
+                                ?.removePrefix("https://")
+                                ?.removePrefix("http://")
+                                ?.substringBefore("/seed.json")
+                                ?.ifBlank { null }
+                                ?: "github.com/Riyanzakaria/movio-seed"
+                            GroupLabel("Repository")
                             CollapsibleRepositoryCard(
                                 title = "Movio Seed",
-                                subtitle = "Daftar awal terverifikasi • ${seedRows.size} sumber",
+                                subtitle = seedSubtitle,
                                 rows = seedRows,
                                 expanded = expandedRepos.getOrDefault(SEED_REPO_ID, true),
                                 onToggleExpand = {
@@ -565,10 +576,19 @@ fun ProviderScreen(
                         }
                     }
 
+                    if (state.rows.isNotEmpty()) {
+                        Text(
+                            text = "Menonaktifkan provider menyembunyikan seluruh isinya dari Beranda, pencarian, dan pilihan sumber — tanpa menghapusnya. Kamu bisa mengaktifkannya lagi kapan saja.",
+                            style = MovioType.CardState,
+                            color = MovioColors.TextMuted,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        )
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     ) {
                         SapuanPrimaryButton(
                             text = "Tambah Repository",
@@ -593,6 +613,7 @@ fun ProviderScreen(
                         }
                     }
 
+                    GroupLabel("Tentang Seed")
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -604,37 +625,26 @@ fun ProviderScreen(
                             .padding(horizontal = 14.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(
-                            imageVector = InfoIcon,
-                            contentDescription = null,
-                            tint = MovioColors.TextValue,
+                        MovioMark(
                             modifier = Modifier
                                 .padding(top = 2.dp)
-                                .size(18.dp),
+                                .size(28.dp),
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Tentang Daftar Awal",
+                                text = "Seed resmi Movio",
                                 style = MovioType.ActionLabel,
                                 color = MovioColors.TextPrimary,
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Movio memuat daftar sumber terverifikasi pada pemasangan pertama agar kamu bisa langsung menjelajah tanpa menyiapkan plugin satu per satu.",
+                                text = "Provider dari seed terpasang sendiri saat pertama dibuka dan bisa diperbarui tanpa menunggu rilis aplikasi baru. Hanya provider yang terbukti bisa memutar yang masuk ke seed.",
                                 style = MovioType.CardState,
                                 color = MovioColors.TextSecondary,
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Menonaktifkan atau menghapus sumber tidak menghilangkan judul dari Riwayat dan Tersimpan.",
-                        style = MovioType.CardState,
-                        color = MovioColors.TextMuted,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
                 }
             }
 
@@ -798,7 +808,7 @@ private fun CollapsibleRepositoryCard(
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
-                    text = "$activeCount/${rows.size}",
+                    text = "${rows.size} provider",
                     style = MovioType.Caption,
                     color = MovioColors.TextValue,
                 )
@@ -845,11 +855,14 @@ private fun ProviderSwitchRow(
 ) {
     val record = row.record
     val failedToRegister = record.enabled && !row.registered
+    val contentBadge = remember(record.name, record.providerId, row.supportedTypes, record.version) {
+        providerCategoryBadge(record, row.supportedTypes)
+    }
     val stateSentence = when {
         failedToRegister -> "Belum termuat di runtime — ketuk Coba Lagi"
         row.update != null -> "Pembaruan v${row.update.newVersion} tersedia"
-        !record.enabled -> "Dinonaktifkan oleh pengguna"
-        else -> "Aktif dan siap melayani katalog"
+        !record.enabled -> "Nonaktif — isinya disembunyikan dari Beranda & pencarian"
+        else -> "Terpasang dan aktif"
     }
 
     Row(
@@ -869,7 +882,7 @@ private fun ProviderSwitchRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (record.version > 0) {
+                if (!contentBadge.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
@@ -879,7 +892,7 @@ private fun ProviderSwitchRow(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = "v${record.version}",
+                            text = contentBadge,
                             style = MovioType.BadgeLabel,
                             color = MovioColors.TextValue,
                         )
@@ -890,7 +903,7 @@ private fun ProviderSwitchRow(
             Text(
                 text = stateSentence,
                 style = MovioType.CardState,
-                color = if (failedToRegister) MovioColors.Warning else MovioColors.TextSecondary,
+                color = if (failedToRegister) MovioColors.TextValue else MovioColors.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -917,5 +930,33 @@ private fun ProviderSwitchRow(
                 onCheckedChange = onToggle,
             )
         }
+    }
+}
+
+private fun providerCategoryBadge(record: ArtifactRecord, supportedTypes: List<String>): String? {
+    val nameLower = record.name.lowercase()
+    val idLower = record.providerId.lowercase()
+    if ("anichin" in nameLower || "anichin" in idLower) return "DONGHUA"
+    val lowerTypes = supportedTypes.map { it.lowercase() }.toSet()
+    if (lowerTypes.isNotEmpty()) {
+        val hasMovie = "movie" in lowerTypes
+        val hasSeries = "tvseries" in lowerTypes || "series" in lowerTypes
+        val hasAnime = "anime" in lowerTypes || "animemovie" in lowerTypes || "ova" in lowerTypes
+        val hasDrama = "asiandrama" in lowerTypes
+        return when {
+            hasMovie && hasSeries -> "FILM & SERIAL"
+            hasAnime && !hasMovie && !hasSeries -> "ANIME"
+            hasDrama && !hasMovie && !hasSeries -> "DRAMA ASIA"
+            hasMovie -> "FILM"
+            hasSeries -> "SERIAL"
+            hasAnime -> "ANIME"
+            else -> null
+        }
+    }
+    return when {
+        "otakudesu" in nameLower || "samehadaku" in nameLower || "kuramanime" in nameLower || "dubbindo" in nameLower -> "ANIME"
+        "budi" in nameLower || "kawanfilm" in nameLower -> "FILM & SERIAL"
+        record.version > 0 -> "v${record.version}"
+        else -> null
     }
 }

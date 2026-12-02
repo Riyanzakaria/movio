@@ -89,7 +89,7 @@ fun LogInsidenScreen(onBack: () -> Unit) {
                     Text(text = "Bagikan", style = MovioType.Label, color = MovioColors.Accent)
                 }
                 TextButton(onClick = { confirmClear = true }) {
-                    Text(text = "Hapus semua", style = MovioType.Label, color = MovioColors.Destructive)
+                    Text(text = "Hapus semua", style = MovioType.Label, color = MovioColors.TextValue)
                 }
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {

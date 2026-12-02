@@ -1,8 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package id.movio.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +29,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,16 +63,19 @@ import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.MoreDotsIcon
 import id.movio.app.ui.components.MovioTabHeader
+import id.movio.app.ui.components.PosterCoverBadges
 import id.movio.app.ui.components.PosterImage
+import id.movio.app.ui.components.SapuanDialog
 import id.movio.app.ui.components.SapuanSheet
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.HistoryRow
+import id.movio.domain.HomeBadge
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.LibraryFormat
 import id.movio.domain.ResumePolicy
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import id.movio.domain.WatchlistEntry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +97,9 @@ fun KoleksiScreen(
     var watchlist by remember { mutableStateOf<List<WatchlistEntry>>(emptyList()) }
     var history by remember { mutableStateOf<List<HistoryRow>>(emptyList()) }
     var profileName by remember { mutableStateOf("Penonton") }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameField by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
     var undoDeletedTitle by remember { mutableStateOf<Pair<String, String>?>(null) }
     var menuHistory by remember { mutableStateOf<HistoryRow?>(null) }
     var menuSaved by remember { mutableStateOf<WatchlistEntry?>(null) }
@@ -129,6 +141,11 @@ fun KoleksiScreen(
             // Kartu profil lokal + Kode Cadangan (sesuai specimen-koleksi.html).
             LocalProfileCard(
                 displayName = profileName,
+                onRenameProfile = {
+                    renameField = profileName
+                    renameError = null
+                    showRenameDialog = true
+                },
                 onOpenKodeCadangan = onOpenKodeCadangan,
             )
 
@@ -192,6 +209,7 @@ fun KoleksiScreen(
                             items(resumeRows, key = { "cw|${it.titleKey}|${it.episodeIndex}" }) { row ->
                                 HistoryItemRow(
                                     row = row,
+                                    showProgressBar = true,
                                     onClick = { onContinueClick(row) },
                                     onMenu = { menuHistory = row },
                                 )
@@ -200,7 +218,7 @@ fun KoleksiScreen(
 
                         item(key = "all_hdr") {
                             Text(
-                                text = "Semua Riwayat",
+                                text = "Riwayat",
                                 style = MovioType.TitleSection,
                                 color = MovioColors.TextPrimary,
                                 modifier = Modifier.padding(
@@ -214,6 +232,7 @@ fun KoleksiScreen(
                         items(history, key = { "h|${it.titleKey}|${it.episodeIndex}" }) { row ->
                             HistoryItemRow(
                                 row = row,
+                                showProgressBar = false,
                                 onClick = { onContinueClick(row) },
                                 onMenu = { menuHistory = row },
                             )
@@ -226,8 +245,8 @@ fun KoleksiScreen(
             } else {
                 if (watchlist.isEmpty()) {
                     EmptyState(
-                        title = "Belum ada tontonan tersimpan",
-                        message = "Ketuk tombol Simpan pada halaman judul atau Beranda untuk menyimpannya ke sini.",
+                        title = "Belum ada yang disimpan",
+                        message = "Ketuk tombol Simpan di halaman judul mana pun — judul itu akan menunggumu di tab Tersimpan.",
                         actionLabel = "Cari Tontonan",
                         onAction = onOpenSearch,
                     )
@@ -304,7 +323,7 @@ fun KoleksiScreen(
     }
 
     menuHistory?.let { row ->
-        val clean = TitleNameCleaner.clean(row.titleName).name
+        val clean = HomeTitleNormalizer.parse(row.titleName).cleanTitle
         SapuanSheet(onDismissRequest = { menuHistory = null }, title = clean) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 SheetActionItem("Buka Halaman Detail") {
@@ -321,7 +340,7 @@ fun KoleksiScreen(
                         ),
                     )
                 }
-                SheetActionItem("Hapus dari Riwayat", destructiveText = true) {
+                SheetActionItem("Hapus dari Riwayat") {
                     menuHistory = null
                     scope.launch {
                         LibraryRuntime.read(context) { it.deleteHistoryTitle(row.titleKey) }
@@ -333,7 +352,7 @@ fun KoleksiScreen(
     }
 
     menuSaved?.let { entry ->
-        val clean = TitleNameCleaner.clean(entry.titleName).name
+        val clean = HomeTitleNormalizer.parse(entry.titleName).cleanTitle
         SapuanSheet(onDismissRequest = { menuSaved = null }, title = clean) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 SheetActionItem("Buka Halaman Detail") {
@@ -350,11 +369,54 @@ fun KoleksiScreen(
                         ),
                     )
                 }
-                SheetActionItem("Hapus dari Tersimpan", destructiveText = true) {
+                SheetActionItem("Hapus dari Tersimpan") {
                     menuSaved = null
                     scope.launch {
                         LibraryRuntime.read(context) { it.removeFromWatchlist(entry.titleKey) }
                     }
+                }
+            }
+        }
+    }
+
+    if (showRenameDialog) {
+        SapuanDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = "Ubah Nama Profil",
+            confirmLabel = "Simpan",
+            onConfirm = {
+                scope.launch {
+                    val err = runCatching {
+                        IdentityRuntime.read(context) { it.rename(renameField) }
+                    }.getOrElse { "Nama belum tersimpan. Coba lagi." }
+                    if (err == null) {
+                        profileName = renameField.trim().ifBlank { profileName }
+                        showRenameDialog = false
+                    } else {
+                        renameError = err
+                    }
+                }
+            },
+        ) {
+            Column {
+                OutlinedTextField(
+                    value = renameField,
+                    onValueChange = { if (it.length <= 60) { renameField = it; renameError = null } },
+                    singleLine = true,
+                    placeholder = {
+                        Text(text = "Nama tampilan", style = MovioType.Body, color = MovioColors.TextMuted)
+                    },
+                    textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MovioColors.Accent,
+                        unfocusedBorderColor = MovioColors.LineStrong,
+                        cursorColor = MovioColors.Accent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                renameError?.let { msg ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(text = msg, style = MovioType.BodySmall, color = MovioColors.TextValue)
                 }
             }
         }
@@ -364,6 +426,7 @@ fun KoleksiScreen(
 @Composable
 private fun LocalProfileCard(
     displayName: String,
+    onRenameProfile: () -> Unit,
     onOpenKodeCadangan: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -373,13 +436,13 @@ private fun LocalProfileCard(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(shape)
             .background(MovioColors.Surface)
-            .border(1.dp, MovioColors.SurfaceChip, shape)
-            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
+            .border(1.dp, MovioColors.SurfaceChip, shape),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
+                .clickable(onClick = onRenameProfile)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -406,19 +469,27 @@ private fun LocalProfileCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Profil lokal di perangkat ini",
+                    text = "Profil lokal — tanpa akun, tersimpan di perangkat ini",
                     style = MovioType.Caption,
                     color = MovioColors.TextSecondary,
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = ChevronRightIcon,
+                contentDescription = "Ubah nama profil",
+                tint = MovioColors.TextMuted,
+                modifier = Modifier.size(18.dp),
+            )
         }
+
+        HorizontalDivider(color = MovioColors.Line)
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(0.dp, Color.Transparent)
                 .clickable(onClick = onOpenKodeCadangan)
-                .padding(top = 10.dp, bottom = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -435,7 +506,7 @@ private fun LocalProfileCard(
                     color = MovioColors.TextPrimary,
                 )
                 Text(
-                    text = "Ekspor & pulihkan profil tanpa akun awan",
+                    text = "Simpan & pulihkan profil dan koleksimu",
                     style = MovioType.Caption,
                     color = MovioColors.TextSecondary,
                 )
@@ -453,28 +524,44 @@ private fun LocalProfileCard(
 @Composable
 private fun HistoryItemRow(
     row: HistoryRow,
+    showProgressBar: Boolean,
     onClick: () -> Unit,
     onMenu: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cleanTitle = remember(row.titleName) { TitleNameCleaner.clean(row.titleName).name }
+    val parsed = remember(row.titleName) { HomeTitleNormalizer.parse(row.titleName, "id") }
+    val cleanTitle = parsed.cleanTitle
     val epNum = row.episodeNumber ?: (row.episodeIndex + 1).takeIf { row.kind != TitleKind.MOVIE }
     val framePath = remember(row.titleKey, epNum, row.episodeIndex) {
         EpisodeFrameStore.framePathFor(context, row.titleKey, epNum, row.episodeIndex)
     }
-    val progress = if (row.durationMs > 0L) {
-        (row.positionMs.toFloat() / row.durationMs.toFloat()).coerceIn(0.03f, 1f)
+    val hasActiveProgress = showProgressBar && !row.finished && row.positionMs > 0L && row.durationMs > 0L
+    val progress = if (hasActiveProgress) {
+        (row.positionMs.toFloat() / row.durationMs.toFloat()).coerceIn(0.03f, 0.99f)
     } else {
-        0.1f
+        0f
     }
     val statusText = when {
-        row.finished -> listOfNotNull(epNum?.let { "Ep. $it" }, "Selesai").joinToString(" • ")
-        row.durationMs > row.positionMs -> {
+        row.finished -> if (epNum != null) "Selesai — Ep. $epNum" else "Selesai"
+        row.durationMs > row.positionMs && row.positionMs > 0L -> {
             val mins = ((row.durationMs - row.positionMs) / 60_000L).coerceAtLeast(1)
-            listOfNotNull(epNum?.let { "Ep. $it" }, "Sisa $mins mnt").joinToString(" • ")
+            "Sisa $mins mnt"
         }
-        else -> listOfNotNull(epNum?.let { "Ep. $it" }, LibraryFormat.clock(row.positionMs)).joinToString(" • ")
+        row.positionMs > 0L -> "Dilanjutkan dari ${LibraryFormat.clock(row.positionMs)}"
+        epNum != null -> "Ep. $epNum"
+        else -> "Diputar"
     }
+    val thumbBadge = HomeBadge(
+        leftLabel = if (!row.finished && showProgressBar) epNum?.let { "Ep. $it" } else null,
+        rightLabel = if (parsed.isDub || row.providerName.equals("Dubbindo", ignoreCase = true)) {
+            "DUB"
+        } else if (epNum != null) {
+            "SUB"
+        } else {
+            null
+        },
+        rightIsWhiteSub = !(parsed.isDub || row.providerName.equals("Dubbindo", ignoreCase = true)),
+    )
 
     Row(
         modifier = Modifier
@@ -499,7 +586,8 @@ private fun HistoryItemRow(
                 cornerRadius = MovioRadius.EpisodeThumb,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (!row.finished) {
+            PosterCoverBadges(badge = thumbBadge)
+            if (hasActiveProgress) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -529,7 +617,7 @@ private fun HistoryItemRow(
             Text(
                 text = statusText,
                 style = MovioType.CardState,
-                color = if (row.finished) MovioColors.Success else MovioColors.TextSecondary,
+                color = if (row.finished) MovioColors.TextMuted else MovioColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -551,11 +639,20 @@ private fun SavedGridItem(
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
-    val cleanTitle = remember(entry.titleName) { TitleNameCleaner.clean(entry.titleName).name }
+    val parsed = remember(entry.titleName) { HomeTitleNormalizer.parse(entry.titleName, "id") }
+    val cleanTitle = parsed.cleanTitle
+    val badge = HomeBadge(
+        leftLabel = parsed.episodeBadge,
+        rightLabel = if (parsed.isDub) "DUB" else if (parsed.isSub || entry.kind == TitleKind.ANIME) "SUB" else null,
+        rightIsWhiteSub = !parsed.isDub && (parsed.isSub || entry.kind == TitleKind.ANIME),
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onMore,
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -571,38 +668,22 @@ private fun SavedGridItem(
                 cornerRadius = MovioRadius.Poster,
                 modifier = Modifier.fillMaxSize(),
             )
+            PosterCoverBadges(badge = badge)
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Top) {
-            Text(
-                text = cleanTitle,
-                style = MovioType.CardTitle,
-                color = MovioColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clickable(onClick = onMore),
-                contentAlignment = Alignment.TopEnd,
-            ) {
-                Icon(
-                    imageVector = MoreDotsIcon,
-                    contentDescription = "Pilihan",
-                    tint = MovioColors.TextMuted,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
+        Text(
+            text = cleanTitle,
+            style = MovioType.CardTitle,
+            color = MovioColors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun SheetActionItem(
     label: String,
-    destructiveText: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -616,7 +697,7 @@ private fun SheetActionItem(
         Text(
             text = label,
             style = MovioType.ActionLabel,
-            color = if (destructiveText) Color(0xFFE3786E) else MovioColors.TextPrimary,
+            color = MovioColors.TextPrimary,
         )
     }
 }

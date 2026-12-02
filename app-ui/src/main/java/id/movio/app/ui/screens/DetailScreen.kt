@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -87,9 +88,11 @@ import id.movio.app.ui.components.BookmarkFilledIcon
 import id.movio.app.ui.components.BookmarkIcon
 import id.movio.app.ui.components.CheckIcon
 import id.movio.app.ui.components.ChevronLeftIcon
+import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.CloseIcon
 import id.movio.app.ui.components.DetailSkeleton
 import id.movio.app.ui.components.EmptyState
+import id.movio.app.ui.components.LayersIcon
 import id.movio.app.ui.components.MoreHorizIcon
 import id.movio.app.ui.components.PlayIcon
 import id.movio.app.ui.components.PosterImage
@@ -111,6 +114,7 @@ import id.movio.domain.EpisodeMatcher
 import id.movio.domain.EpisodeNormalizer
 import id.movio.domain.GenreNormalizer
 import id.movio.domain.HistoryRow
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.LibraryFormat
 import id.movio.domain.LoadDeadlines
 import id.movio.domain.ResumePolicy
@@ -120,7 +124,6 @@ import id.movio.domain.SubtitleStateResolver
 import id.movio.domain.TitleDetailData
 import id.movio.domain.TitleGrouper
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import id.movio.domain.TmdbCastMember
 import id.movio.domain.TmdbEnrichment
 import id.movio.domain.TmdbSeasonExtractor
@@ -271,7 +274,7 @@ fun DetailScreen(
 
     when (val s = ui) {
         DetailUi.Loading -> {
-            val cleanedTitle = remember(title) { TitleNameCleaner.clean(title).name }
+            val cleanedTitle = remember(title) { HomeTitleNormalizer.parse(title).cleanTitle }
             Box(modifier = Modifier.fillMaxSize().background(MovioColors.Bg)) {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     item {
@@ -324,7 +327,7 @@ fun DetailScreen(
             }
             Box(modifier = Modifier.fillMaxSize().background(MovioColors.Bg)) {
                 EmptyState(
-                    title = TitleNameCleaner.clean(snapshot?.titleName ?: title).name,
+                    title = HomeTitleNormalizer.parse(snapshot?.titleName ?: title).cleanTitle,
                     message = "Sumber asal sedang dinonaktifkan atau dihapus. Aktifkan kembali di tab Provider untuk membuka judul ini.",
                     actionLabel = if (s.alternative != null) "Ganti ke ${s.alternative.providerName}" else "Kembali",
                     onAction = {
@@ -350,7 +353,7 @@ fun DetailScreen(
             val detail = s.detail
             val titleKey = TitleGrouper.keyFor(detail.name, detail.kind, detail.year)
             val seriesKey = TitleGrouper.seriesKeyFor(detail.name, detail.kind)
-            val cleanedName = TitleNameCleaner.clean(detail.name).name
+            val cleanedName = HomeTitleNormalizer.parse(detail.name).cleanTitle
             val resolvedPoster = posterUrl ?: detail.posterUrl ?: tmdbData?.posterUrl
             val resolvedBackdrop = tmdbData?.backdropUrl ?: detail.backgroundPosterUrl ?: resolvedPoster
 
@@ -398,11 +401,11 @@ fun DetailScreen(
                     val num = EpisodeNormalizer.display(detail.name, detail.episodes[resumeEpisodeIndex], resumeEpisodeIndex + 1).number ?: (resumeEpisodeIndex + 1)
                     "Lanjutkan Ep. $num"
                 }
-                activeIndex > 0 -> {
-                    val num = EpisodeNormalizer.display(detail.name, detail.episodes[activeIndex], activeIndex + 1).number ?: (activeIndex + 1)
-                    "Putar Episode $num"
+                else -> {
+                    val targetIdx = activeIndex.coerceAtLeast(0)
+                    val num = EpisodeNormalizer.display(detail.name, detail.episodes[targetIdx], targetIdx + 1).number ?: (targetIdx + 1)
+                    "Putar Ep. $num"
                 }
-                else -> "Putar"
             }
 
             val playWith: (String) -> Unit = { data ->
@@ -743,9 +746,16 @@ fun DetailScreen(
                 }
             }
 
-            // Sheet ••• utama: Simpan, Pilih Sumber, Tandai Selesai, Bagikan.
+            // Sheet ••• utama: Simpan, Pilih Sumber, Tandai Selesai, Bagikan (tanpa membocorkan nama provider).
             if (showMoreSheet) {
-                SapuanSheet(onDismissRequest = { showMoreSheet = false }, title = cleanedName) {
+                val activeSourceLang = s.siblings.firstOrNull { it.providerId == source.first }?.providerLang ?: "id"
+                val activeAudioSummary = when (val p = (probe as? ProbeUi.Done)?.probe?.state) {
+                    is SubtitleState.Available -> if (p.hasIndonesian) "Sub Indo" else languageLabel(activeSourceLang)
+                    SubtitleState.None -> "Tanpa subtitle"
+                    else -> if (activeSourceLang.equals("id", ignoreCase = true)) "Sub Indo" else languageLabel(activeSourceLang)
+                }
+                val sourceFactSummary = "$activeAudioSummary · hingga $siblingQuality"
+                SapuanSheet(onDismissRequest = { showMoreSheet = false }, title = null) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         DetailSheetActionRow(
                             label = if (saved) "Hapus dari Tersimpan" else "Simpan ke Koleksi",
@@ -757,8 +767,9 @@ fun DetailScreen(
                         )
                         DetailSheetActionRow(
                             label = "Pilih Sumber",
-                            subLabel = "Aktif: ${s.providerName} • ${maxOf(1, s.siblings.size)} sumber",
-                            icon = MoreHorizIcon,
+                            subLabel = sourceFactSummary,
+                            icon = LayersIcon,
+                            showChevron = true,
                             onClick = {
                                 showMoreSheet = false
                                 showSourceSheet = true
@@ -785,7 +796,7 @@ fun DetailScreen(
                 }
             }
 
-            // Sheet Pilih Sumber radio (dibuka hanya dari menu •••).
+            // Sheet Pilih Sumber radio (satu-satunya tempat nama provider tampil di Detail).
             if (showSourceSheet) {
                 val sources = s.siblings.ifEmpty {
                     listOf(
@@ -805,24 +816,46 @@ fun DetailScreen(
                 }
                 SapuanSheet(onDismissRequest = { showSourceSheet = false }, title = "Pilih Sumber") {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "Sumber terpilih berlaku untuk tombol Putar dan semua episode judul ini.",
+                            style = MovioType.BodySmall,
+                            color = MovioColors.TextSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
                         for (sib in sources) {
                             val active = sib.providerId == source.first && sib.url == source.second
                             val wasRemembered = sib.providerId == rememberedProviderId && !active
+                            val langText = if (sib.providerLang.equals("id", ignoreCase = true)) {
+                                "Sub Indo"
+                            } else {
+                                languageLabel(sib.providerLang)
+                            }
+                            val qualityText = sib.quality?.takeIf { it.isNotBlank() }?.let { "hingga $it" }
+                            val probeSubText = if (active) {
+                                when (val st = (probe as? ProbeUi.Done)?.probe?.state) {
+                                    is SubtitleState.Available -> if (st.hasIndonesian) "Subtitle Indonesia tersedia" else "Subtitle: ${st.languages.firstOrNull().orEmpty()}"
+                                    SubtitleState.None -> "Tanpa subtitle"
+                                    else -> null
+                                }
+                            } else {
+                                null
+                            }
                             val metaText = listOfNotNull(
-                                languageLabel(sib.providerLang).ifEmpty { null },
-                                sib.quality?.takeIf { it.isNotBlank() },
+                                langText.ifEmpty { null },
+                                qualityText,
+                                probeSubText,
                                 if (wasRemembered) "Terakhir dipakai" else null,
-                            ).joinToString(" • ")
+                            ).joinToString(" · ")
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 10.dp)
                                     .clip(RoundedCornerShape(MovioRadius.Card))
-                                    .background(if (active) MovioColors.SurfaceChip else MovioColors.Surface)
+                                    .background(if (active) Color(0x0DFFFFFF) else MovioColors.Surface)
                                     .border(
                                         1.dp,
-                                        if (active) Color.White.copy(alpha = 0.55f) else MovioColors.Line,
+                                        if (active) Color(0x3DFFFFFF) else MovioColors.Line,
                                         RoundedCornerShape(MovioRadius.Card),
                                     )
                                     .clickable {
@@ -873,7 +906,7 @@ fun DetailScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Daftar ini menampilkan sumber aktif yang menyediakan judul yang sama.",
+                            text = "Keadaan subtitle ditampilkan apa adanya sebelum kamu memutar — sumber tanpa subtitle menyebutkannya di sini, bukan mengejutkanmu di tengah putar.",
                             style = MovioType.CardState,
                             color = MovioColors.TextMuted,
                         )
@@ -886,9 +919,18 @@ fun DetailScreen(
                 val epNum = EpisodeNormalizer.display(detail.name, ep, epIdx + 1).number ?: (epIdx + 1)
                 SapuanSheet(onDismissRequest = { episodeMenuTarget = null }, title = "Episode $epNum") {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = cleanedName,
+                            style = MovioType.BodySmall,
+                            color = MovioColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         DetailSheetActionRow(
-                            label = "Putar Episode $epNum",
+                            label = "Putar dari Awal",
                             icon = PlayIcon,
+                            tileIcon = true,
                             onClick = {
                                 episodeMenuTarget = null
                                 selectedData = ep.data
@@ -896,11 +938,21 @@ fun DetailScreen(
                             },
                         )
                         DetailSheetActionRow(
-                            label = "Tandai Episode Selesai",
+                            label = "Tandai Sudah Ditonton",
                             icon = CheckIcon,
+                            tileIcon = true,
                             onClick = {
                                 episodeMenuTarget = null
                                 markFinished(ep, epIdx)
+                            },
+                        )
+                        DetailSheetActionRow(
+                            label = if (saved) "Hapus dari Koleksi" else "Simpan Judul ke Koleksi",
+                            icon = if (saved) BookmarkFilledIcon else BookmarkIcon,
+                            tileIcon = true,
+                            onClick = {
+                                episodeMenuTarget = null
+                                toggleSave()
                             },
                         )
                     }
@@ -1224,7 +1276,7 @@ private fun DetailEpisodeRow(
                 Text(
                     text = statusLine,
                     style = MovioType.CardState,
-                    color = if (historyRow?.finished == true) MovioColors.Success else MovioColors.TextSecondary,
+                    color = if (historyRow?.finished == true) MovioColors.TextMuted else MovioColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1253,6 +1305,8 @@ private fun DetailSheetActionRow(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     subLabel: String? = null,
+    showChevron: Boolean = false,
+    tileIcon: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1261,15 +1315,32 @@ private fun DetailSheetActionRow(
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(MovioRadius.Button))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MovioColors.TextPrimary,
-            modifier = Modifier.size(20.dp),
-        )
+        if (tileIcon) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MovioColors.SurfaceChip),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MovioColors.TextPrimary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1285,6 +1356,15 @@ private fun DetailSheetActionRow(
                     color = MovioColors.TextSecondary,
                 )
             }
+        }
+        if (showChevron) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = ChevronRightIcon,
+                contentDescription = null,
+                tint = MovioColors.TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -1312,93 +1392,25 @@ private fun TrailerModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MovioColors.Bg)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            if (!loadError) {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            setBackgroundColor(AndroidColor.BLACK)
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            webChromeClient = WebChromeClient()
-                            webViewClient = object : WebViewClient() {
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                    error: WebResourceError?,
-                                ) {
-                                    if (request?.isForMainFrame == true) {
-                                        loadError = true
-                                    }
-                                }
-                            }
-                            loadUrl(trailerUrl)
-                        }
-                    },
-                    update = { webView ->
-                        if (reloadAttempt > 0 && !loadError) {
-                            webView.loadUrl(trailerUrl)
-                        }
-                    },
-                    onRelease = { webView -> webView.destroy() },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "Trailer belum bisa diputar",
-                        style = MovioType.Headline,
-                        color = MovioColors.TextPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Periksa koneksi internetmu atau tutup jendela ini untuk kembali ke $title.",
-                        style = MovioType.BodySmall,
-                        color = MovioColors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SapuanSecondaryButton(text = "Tutup", onClick = onDismiss)
-                        SapuanPrimaryButton(
-                            text = "Coba Lagi",
-                            onClick = {
-                                loadError = false
-                                reloadAttempt += 1
-                            },
-                        )
-                    }
-                }
-            }
-
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xA60A0A0E))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        .background(MovioColors.SurfaceRaised)
+                        .border(1.dp, MovioColors.Line, CircleShape)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1406,8 +1418,126 @@ private fun TrailerModalDialog(
                         imageVector = CloseIcon,
                         contentDescription = "Tutup trailer",
                         tint = MovioColors.TextPrimary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Trailer — $title",
+                    style = MovioType.Headline,
+                    color = MovioColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!loadError) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(MovioRadius.Poster))
+                                .border(1.dp, MovioColors.Line, RoundedCornerShape(MovioRadius.Poster))
+                                .background(Color.Black),
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        setBackgroundColor(AndroidColor.BLACK)
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.mediaPlaybackRequiresUserGesture = false
+                                        webChromeClient = WebChromeClient()
+                                        webViewClient = object : WebViewClient() {
+                                            override fun onReceivedError(
+                                                view: WebView?,
+                                                request: WebResourceRequest?,
+                                                error: WebResourceError?,
+                                            ) {
+                                                if (request?.isForMainFrame == true) {
+                                                    loadError = true
+                                                }
+                                            }
+                                        }
+                                        loadUrl(trailerUrl)
+                                    }
+                                },
+                                update = { webView ->
+                                    if (reloadAttempt > 0 && !loadError) {
+                                        webView.loadUrl(trailerUrl)
+                                    }
+                                },
+                                onRelease = { webView -> webView.destroy() },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Trailer resmi dari data TMDB, diputar tanpa keluar aplikasi. Menutup pemutar ini mengembalikanmu ke Detail; sesi putar utama tidak berubah.",
+                            style = MovioType.CardState,
+                            color = MovioColors.TextSecondary,
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                            .clip(RoundedCornerShape(MovioRadius.Card))
+                            .background(MovioColors.SurfaceRaised)
+                            .border(1.dp, MovioColors.Line, RoundedCornerShape(MovioRadius.Card))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Trailernya belum bisa dimuat",
+                            style = MovioType.Headline,
+                            color = MovioColors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Trailernya belum bisa dimuat. Periksa koneksimu, lalu coba lagi.",
+                            style = MovioType.BodySmall,
+                            color = MovioColors.TextSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SapuanSecondaryButton(
+                                text = "Tutup",
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SapuanPrimaryButton(
+                                text = "Coba Lagi",
+                                onClick = {
+                                    loadError = false
+                                    reloadAttempt += 1
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1423,7 +1553,7 @@ private fun subtitleFactLine(probe: ProbeUi): String = when (probe) {
             p.failed -> "Subtitle: belum bisa diperiksa saat ini"
             else -> when (val st = p.state) {
                 SubtitleState.Unknown -> "Subtitle: belum ada keterangan dari sumber"
-                SubtitleState.None -> "Tanpa subtitle terpisah"
+                SubtitleState.None -> "Tanpa subtitle"
                 is SubtitleState.Available -> {
                     val others = st.languages.filter { !SubtitleStateResolver.isIndonesian(it) }
                     if (st.hasIndonesian) {

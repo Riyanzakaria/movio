@@ -84,7 +84,7 @@ fun AddRepositoryDialog(
     SapuanDialog(
         onDismissRequest = onDismiss,
         title = if (preview == null) "Tambah Repository" else "Pilih Provider",
-        confirmLabel = if (preview == null) "Baca" else "Impor ${selected.size}",
+        confirmLabel = if (preview == null) "Tambah" else "Impor ${selected.size}",
         confirmEnabled = if (preview == null) urlField.isNotBlank() && !fetching else selected.isNotEmpty(),
         onConfirm = {
             if (preview == null) {
@@ -138,31 +138,40 @@ fun AddRepositoryDialog(
         ) {
             if (preview == null) {
                 Text(
-                    text = "Tempel alamat repository. Formatnya dikenali otomatis " +
-                        "dari isinya — alamat repo.json, daftar plugin, atau alamat " +
-                        "dasar repository semuanya bisa.",
-                    style = MovioType.BodySmall,
-                    color = MovioColors.TextSecondary,
+                    text = "ALAMAT REPOSITORY",
+                    style = MovioType.BadgeLabel,
+                    color = MovioColors.TextMuted,
                 )
-                Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = urlField,
                     onValueChange = { urlField = it; error = null },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     placeholder = {
                         Text(
-                            text = "https://…/repo.json",
+                            text = "https://…",
                             style = MovioType.Body,
                             color = MovioColors.TextDisabled,
                         )
                     },
                     textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MovioColors.Bg,
+                        unfocusedContainerColor = MovioColors.Bg,
                         focusedBorderColor = MovioColors.Accent,
-                        unfocusedBorderColor = MovioColors.LineStrong,
+                        unfocusedBorderColor = MovioColors.LineSheet,
                         cursorColor = MovioColors.Accent,
                     ),
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Movio akan mengambil isinya dan memeriksanya lebih dulu. " +
+                        "Provider di dalamnya baru terpasang sesudah pemeriksaan selesai — " +
+                        "dan bisa kamu nonaktifkan kapan saja di halaman Provider.",
+                    style = MovioType.BodySmall,
+                    color = MovioColors.TextSecondary,
                 )
                 if (fetching) {
                     Spacer(modifier = Modifier.height(MovioSpacing.Md))
@@ -179,7 +188,7 @@ fun AddRepositoryDialog(
                 }
                 error?.let { message ->
                     Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    Text(text = message, style = MovioType.BodySmall, color = MovioColors.Warning)
+                    Text(text = message, style = MovioType.BodySmall, color = MovioColors.TextValue)
                 }
             } else {
                 val p = preview!!
@@ -212,7 +221,7 @@ fun AddRepositoryDialog(
                         text = "Repository ini sudah ada di daftarmu. Memilih provider " +
                             "di sini akan memasang atau memperbarui yang kamu centang.",
                         style = MovioType.BodySmall,
-                        color = MovioColors.Warning,
+                        color = MovioColors.TextValue,
                     )
                 }
                 Spacer(modifier = Modifier.height(MovioSpacing.Md))
@@ -386,8 +395,8 @@ private fun ImportOutcomeRow(name: String, outcome: String, detail: String) {
             imageVector = if (ok) CheckCircleIcon else AlertIcon,
             contentDescription = null,
             tint = when (outcome) {
-                "installed", "updated" -> MovioColors.Success
-                "rejected" -> MovioColors.Danger
+                "installed", "updated" -> MovioColors.TextPrimary
+                "rejected" -> MovioColors.TextValue
                 else -> MovioColors.TextSecondary
             },
             modifier = Modifier.size(18.dp),
@@ -408,8 +417,8 @@ private fun ImportOutcomeRow(name: String, outcome: String, detail: String) {
                     text = ProviderLabels.outcomeLabel(outcome),
                     style = MovioType.Caption,
                     color = when (outcome) {
-                        "installed", "updated" -> MovioColors.Success
-                        "rejected" -> MovioColors.Danger
+                        "installed", "updated" -> MovioColors.TextPrimary
+                        "rejected" -> MovioColors.TextValue
                         else -> MovioColors.TextSecondary
                     },
                 )
@@ -461,7 +470,7 @@ fun ProviderActionSheet(
             )
             SheetActionRow(
                 text = "Hapus Provider",
-                color = androidx.compose.ui.graphics.Color(0xFFE3786E),
+                color = MovioColors.TextPrimary,
                 onClick = onDelete,
             )
             Spacer(modifier = Modifier.height(10.dp))
