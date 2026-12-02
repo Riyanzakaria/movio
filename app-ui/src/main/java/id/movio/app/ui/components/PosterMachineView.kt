@@ -108,20 +108,27 @@ fun PosterMachineView(
             )
         }
 
+        val metaLabel = listOfNotNull(
+            spec.genre.trim().takeIf { it.isNotEmpty() }?.uppercase(),
+            spec.year.takeIf { it > 0 }?.toString(),
+        ).joinToString(" · ")
+
         if (showText) Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = (18f * scale).dp, end = (12f * scale).dp, bottom = (20f * scale).dp),
         ) {
-            Text(
-                text = spec.genreYearLabel,
-                fontFamily = InterFamily,
-                fontWeight = FontWeight.W600,
-                fontSize = (10.5f * scale).sp,
-                letterSpacing = (2.6f * scale).sp,
-                color = Color(0xFFC9C9D2),
-            )
-            Spacer(modifier = Modifier.height((8f * scale).dp))
+            if (metaLabel.isNotEmpty()) {
+                Text(
+                    text = metaLabel,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.W600,
+                    fontSize = (10.5f * scale).sp,
+                    letterSpacing = (2.6f * scale).sp,
+                    color = Color(0xFFC9C9D2),
+                )
+                Spacer(modifier = Modifier.height((8f * scale).dp))
+            }
             for (line in spec.titleLines) {
                 Text(
                     text = line,

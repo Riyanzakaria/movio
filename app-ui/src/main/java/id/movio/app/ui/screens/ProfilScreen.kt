@@ -10,23 +10,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,9 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.IdentityRuntime
 import id.movio.app.data.LibraryRuntime
-import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.MovioMark
+import id.movio.app.ui.components.SapuanDialog
+import id.movio.app.ui.components.SubPageHeader
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -55,19 +54,9 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.LocalProfile
 import kotlinx.coroutines.launch
 
-/** Kepala layar identitas: chevron kembali + judul. */
 @Composable
 internal fun IdentityHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = ChevronLeftIcon,
-                contentDescription = "Kembali",
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Text(text = title, style = MovioType.Title, color = MovioColors.TextPrimary)
-    }
+    SubPageHeader(title = title, onBack = onBack)
 }
 
 @Composable
@@ -164,10 +153,16 @@ fun ProfilScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(MovioSpacing.ScreenPadding),
+            .background(MovioColors.Bg)
+            .navigationBarsPadding(),
     ) {
         IdentityHeader(title = "Profil", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MovioSpacing.ScreenPadding),
+        ) {
         val current = profile
         if (current != null) {
             Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
@@ -246,71 +241,58 @@ fun ProfilScreen(
             )
             HorizontalDivider(color = MovioColors.Line)
         }
+        }
     }
 
     if (showRename) {
-        AlertDialog(
+        SapuanDialog(
             onDismissRequest = { showRename = false },
-            containerColor = MovioColors.Surface,
-            title = {
-                Text(text = "Ubah Nama", style = MovioType.Headline, color = MovioColors.TextPrimary)
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = nameField,
-                        onValueChange = {
-                            nameField = it.take(60)
-                            renameError = null
-                        },
-                        singleLine = true,
-                        textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MovioColors.Accent,
-                            unfocusedBorderColor = MovioColors.Line,
-                            cursorColor = MovioColors.Accent,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (nameField.length >= 60) {
-                        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                        Text(
-                            text = "Maksimal 60 huruf.",
-                            style = MovioType.Caption,
-                            color = MovioColors.TextSecondary,
-                        )
+            title = "Ubah Nama",
+            confirmLabel = "Simpan",
+            onConfirm = {
+                scope.launch {
+                    val error = try {
+                        IdentityRuntime.read(context) { it.rename(nameField) }
+                    } catch (e: Exception) {
+                        "Nama belum tersimpan. Coba lagi."
                     }
-                    renameError?.let { error ->
-                        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                        Text(text = error, style = MovioType.BodySmall, color = MovioColors.Danger)
+                    if (error == null) {
+                        showRename = false
+                    } else {
+                        renameError = error
                     }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            val error = try {
-                                IdentityRuntime.read(context) { it.rename(nameField) }
-                            } catch (e: Exception) {
-                                "Nama belum tersimpan. Coba lagi."
-                            }
-                            if (error == null) {
-                                showRename = false
-                            } else {
-                                renameError = error
-                            }
-                        }
+        ) {
+            Column {
+                OutlinedTextField(
+                    value = nameField,
+                    onValueChange = {
+                        nameField = it.take(60)
+                        renameError = null
                     },
-                ) {
-                    Text(text = "Simpan", style = MovioType.Label, color = MovioColors.Accent)
+                    singleLine = true,
+                    textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MovioColors.Accent,
+                        unfocusedBorderColor = MovioColors.LineStrong,
+                        cursorColor = MovioColors.Accent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (nameField.length >= 60) {
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    Text(
+                        text = "Maksimal 60 huruf.",
+                        style = MovioType.Caption,
+                        color = MovioColors.TextSecondary,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRename = false }) {
-                    Text(text = "Batal", style = MovioType.Label, color = MovioColors.TextSecondary)
+                renameError?.let { error ->
+                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.Warning)
                 }
-            },
-        )
+            }
+        }
     }
 }

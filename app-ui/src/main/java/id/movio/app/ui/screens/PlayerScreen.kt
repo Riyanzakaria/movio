@@ -349,7 +349,8 @@ fun PlayerScreen(onBack: () -> Unit) {
         engine.firstFrameAtMs = 0L
         engine.rebufferedAfterFirstFrame = false
         engine.stabilityLogged = false
-        val subtitle = if (subtitleTouched) selectedSubtitle else defaultSubtitle(resolved, taste)
+        val subPrefs = AppSettings.subtitlePreferences(context)
+        val subtitle = if (subtitleTouched) selectedSubtitle else defaultSubtitle(resolved, taste, subPrefs)
         if (!subtitleTouched) selectedSubtitle = subtitle
         val factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactoryFor(link))
         player.setMediaSource(factory.createMediaSource(mediaItemFor(link, subtitle)))
@@ -948,6 +949,9 @@ fun PlayerScreen(onBack: () -> Unit) {
                         coachVisible = coachVisible,
                         ambient = ambient,
                         qualityLabel = engine.candidates.getOrNull(engine.candidateIndex)?.qualityLabel ?: "",
+                        frameTitleKey = request?.titleKey?.ifEmpty { title } ?: title,
+                        frameEpisodeNumber = request?.episodeNumberAt(episodeIndex),
+                        frameEpisodeIndex = episodeIndex.coerceAtLeast(0),
                     ),
                     actions = actions,
                     hasPrev = hasPrev,
@@ -1291,19 +1295,19 @@ private fun PlayerSheets(
     onPickSpeed: (Float) -> Unit,
     onPickSource: (SourceTitle) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MovioColors.Surface) {
-        // Isi sheet wajib bisa digulir: tanpa gulir, pilihan yang melebihi
-        // tinggi sheet terpotong dan tidak bisa dijangkau sama sekali
-        // (terbukti di HP: pilihan "Mati" terpotong setengah).
+    val sheetTitle = when (sheet) {
+        PlayerSheet.Quality -> "Pilih Kualitas"
+        PlayerSheet.AudioSubtitle -> "Audio & Subtitle"
+        PlayerSheet.Speed -> "Kecepatan Putar"
+        PlayerSheet.Source -> "Pilih Sumber"
+    }
+    id.movio.app.ui.components.SapuanSheet(onDismissRequest = onDismiss, title = sheetTitle) {
         Column(
             modifier = Modifier
-                .padding(MovioSpacing.ScreenPadding)
-                .verticalScroll(rememberScrollState()),
+                .padding(horizontal = 20.dp),
         ) {
             when (sheet) {
                 PlayerSheet.Quality -> {
-                    Text(text = "Kualitas", style = MovioType.Title, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     candidates.forEachIndexed { index, link ->
                         SheetRow(
                             label = "${link.qualityLabel} · ${link.name}",
@@ -1313,8 +1317,8 @@ private fun PlayerSheets(
                     }
                 }
                 PlayerSheet.AudioSubtitle -> {
-                    Text(text = "Audio", style = MovioType.Title, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    Text(text = "Audio", style = MovioType.Label, color = MovioColors.TextSecondary)
+                    Spacer(modifier = Modifier.height(10.dp))
                     SheetRow(label = "Otomatis", active = audioOverride == null, onClick = { onPickAudio(null) })
                     for (option in audioOptions) {
                         SheetRow(
@@ -1324,8 +1328,8 @@ private fun PlayerSheets(
                         )
                     }
                     Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                    Text(text = "Subtitle", style = MovioType.Title, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+                    Text(text = "Subtitle", style = MovioType.Label, color = MovioColors.TextSecondary)
+                    Spacer(modifier = Modifier.height(10.dp))
                     SheetRow(label = "Mati", active = selectedSubtitle == null, onClick = { onPickSubtitle(null) })
                     for (track in subtitles) {
                         SheetRow(
@@ -1343,8 +1347,6 @@ private fun PlayerSheets(
                     }
                 }
                 PlayerSheet.Speed -> {
-                    Text(text = "Kecepatan putar", style = MovioType.Title, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     for (value in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)) {
                         SheetRow(
                             label = if (value == 1f) "Normal (1x)" else "${value}x",
@@ -1354,8 +1356,6 @@ private fun PlayerSheets(
                     }
                 }
                 PlayerSheet.Source -> {
-                    Text(text = "Ganti sumber", style = MovioType.Title, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
                     for (sib in siblings) {
                         SheetRow(
                             label = if (sib.providerId == rememberedProviderId && sib.providerId != currentProviderId) {
@@ -1369,7 +1369,7 @@ private fun PlayerSheets(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -1381,29 +1381,50 @@ private fun SheetRow(label: String, active: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(MovioRadius.Button))
-            .background(if (active) MovioColors.SurfaceRaised else MovioColors.Surface)
+            .background(if (active) MovioColors.SurfaceChip else MovioColors.SurfaceRaised)
             .clickable { onClick() }
-            .padding(MovioSpacing.Md),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            style = MovioType.Body,
-            color = if (active) MovioColors.Accent else MovioColors.TextPrimary,
+            style = MovioType.ActionLabel,
+            color = MovioColors.TextPrimary,
+            modifier = Modifier.weight(1f),
         )
+        if (active) {
+            Icon(
+                imageVector = id.movio.app.ui.components.CheckIcon,
+                contentDescription = "Aktif",
+                tint = MovioColors.TextPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
-    Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+    Spacer(modifier = Modifier.height(4.dp))
 }
 
-private fun defaultSubtitle(resolved: ResolvedStreams?, taste: ResolvedTaste?): SubtitleTrack? {
+private fun defaultSubtitle(
+    resolved: ResolvedStreams?,
+    taste: ResolvedTaste?,
+    prefs: AppSettings.SubtitlePreferences = AppSettings.SubtitlePreferences(),
+): SubtitleTrack? {
     val subs = resolved?.subtitles ?: return null
     val remembered = taste?.subtitleLang
     if (remembered != null) {
-        // Ingatan pengguna menang: "Mati" berarti tanpa subtitle, bahasa
-        // teringat dicari lebih dulu. Bahasa teringat yang tidak tersedia
-        // di sumber ini jatuh ke heuristik biasa TANPA menimpa ingatan.
         if (remembered == TasteValues.SUBTITLE_OFF) return null
         subs.firstOrNull { TasteResolver.subtitleMatches(it.lang, remembered) }?.let { return it }
+    }
+    if (!prefs.enabled) return null
+    val preferred = prefs.language
+    if (preferred.equals("Inggris", ignoreCase = true)) {
+        subs.firstOrNull { lang ->
+            lang.lang.trim().lowercase() in setOf("en", "eng", "english", "inggris")
+        }?.let { return it }
+    } else if (preferred.equals("Indonesia", ignoreCase = true)) {
+        subs.firstOrNull { lang ->
+            id.movio.domain.SubtitleStateResolver.isIndonesian(lang.lang)
+        }?.let { return it }
     }
     return subs.firstOrNull { lang ->
         id.movio.domain.SubtitleStateResolver.isIndonesian(lang.lang)

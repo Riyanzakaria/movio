@@ -1,22 +1,21 @@
 package id.movio.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,76 +25,75 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import id.movio.app.ui.theme.MovioColors
-import id.movio.app.ui.theme.MovioSpacing
-import id.movio.app.ui.theme.MovioTouch
+import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioType
 import id.movio.domain.CatalogFilterState
 import id.movio.domain.TitleKind
 
-/** Label bahasa dari kode bahasa provider. */
 fun languageLabel(code: String): String = when (code.lowercase()) {
-    "id", "in" -> "Indonesia"
+    "id" -> "Indonesia"
     "en" -> "Inggris"
     "ja" -> "Jepang"
     "ko" -> "Korea"
-    "zh", "cn" -> "Tionghoa"
-    "ms" -> "Melayu"
+    "zh" -> "Mandarin"
     else -> code.uppercase()
 }
 
-private val kindOptions: List<Pair<TitleKind?, String>> = listOf(
-    null to "Semua",
+private val KIND_OPTIONS = listOf(
     TitleKind.MOVIE to "Film",
     TitleKind.SERIES to "Serial",
     TitleKind.ANIME to "Anime",
     TitleKind.ASIAN_DRAMA to "Drama Asia",
-    TitleKind.LIVE to "Live",
     TitleKind.CARTOON to "Kartun",
+    TitleKind.LIVE to "Siaran Langsung",
 )
 
-/** Label seksi sheet: huruf besar mengikuti bahasa visual set desain. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MovioType.Label.copy(letterSpacing = 1.2.sp),
-        color = MovioColors.TextSecondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+private fun FilterGroup(
+    label: String,
+    content: @Composable () -> Unit,
+) {
+    Text(text = label, style = MovioType.Label, color = MovioColors.TextSecondary)
+    Spacer(modifier = Modifier.height(10.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        content()
+    }
 }
 
 @Composable
 private fun FilterOptionChip(
+    text: String,
     selected: Boolean,
-    label: String,
     onClick: () -> Unit,
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(text = label, style = MovioType.BodySmall, maxLines = 1) },
-        modifier = Modifier.heightIn(min = MovioTouch.MinTarget),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MovioColors.Accent,
-            selectedLabelColor = MovioColors.OnAccent,
-            containerColor = MovioColors.SurfaceRaised,
-            labelColor = MovioColors.TextPrimary,
-        ),
-    )
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(MovioRadius.Chip))
+            .background(if (selected) MovioColors.ActivePill else MovioColors.SurfaceChip)
+            .border(
+                1.dp,
+                if (selected) MovioColors.ActivePill else MovioColors.LineSheet,
+                RoundedCornerShape(MovioRadius.Chip),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text = text,
+            style = MovioType.Label,
+            color = if (selected) MovioColors.OnActivePill else MovioColors.TextValue,
+        )
+    }
 }
 
-/**
- * Sheet filter Beranda & Cari (keadaan filter yang sama untuk keduanya).
- * Sumbu filter hanya yang datanya nyata: Jenis dari tipe judul dan Bahasa
- * sumber dari bahasa provider. Pilihan diterapkan ke hasil yang sudah
- * dimuat dan disimpan antar sesi oleh pemanggil.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Sheet Saring Beranda sesuai Sapuan v1.4 & spesimen-dialog.html. */
 @Composable
 fun FilterSheet(
     current: CatalogFilterState,
@@ -105,85 +103,143 @@ fun FilterSheet(
 ) {
     var kind by remember { mutableStateOf(current.kind) }
     var language by remember { mutableStateOf(current.language) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MovioColors.Surface,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
+
+    SapuanSheet(onDismissRequest = onDismiss, title = "Saring Tontonan") {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = "Filter", style = MovioType.Title, color = MovioColors.TextPrimary)
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { kind = null; language = null }) {
-                    Text(text = "Reset", style = MovioType.Label, color = MovioColors.Accent)
-                }
-            }
-            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-            SectionLabel(text = "Jenis")
-            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(MovioSpacing.Sm),
-            ) {
-                for ((value, label) in kindOptions) {
-                    FilterOptionChip(
-                        selected = kind == value,
-                        label = label,
-                        onClick = { kind = value },
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-            SectionLabel(text = "Bahasa sumber")
-            Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(MovioSpacing.Sm),
-            ) {
-                FilterOptionChip(
-                    selected = language == null,
-                    label = "Semua",
-                    onClick = { language = null },
+                Text(
+                    text = "Pilih jenis dan bahasa sumber",
+                    style = MovioType.Caption,
+                    color = MovioColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
                 )
-                for (code in languages) {
+                TextButton(
+                    onClick = {
+                        kind = null
+                        language = null
+                    },
+                ) {
+                    Text(text = "Reset", style = MovioType.Label, color = MovioColors.TextPrimary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FilterGroup(label = "JENIS") {
+                FilterOptionChip(
+                    text = "Semua",
+                    selected = kind == null,
+                    onClick = { kind = null },
+                )
+                for ((k, label) in KIND_OPTIONS) {
                     FilterOptionChip(
-                        selected = language == code,
-                        label = languageLabel(code),
-                        onClick = { language = code },
+                        text = label,
+                        selected = kind == k,
+                        onClick = { kind = if (kind == k) null else k },
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+
+            if (languages.size > 1) {
+                Spacer(modifier = Modifier.height(18.dp))
+                FilterGroup(label = "BAHASA SUMBER") {
+                    FilterOptionChip(
+                        text = "Semua",
+                        selected = language == null,
+                        onClick = { language = null },
+                    )
+                    for (lang in languages) {
+                        FilterOptionChip(
+                            text = languageLabel(lang),
+                            selected = language == lang,
+                            onClick = { language = if (language == lang) null else lang },
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MovioSpacing.Sm),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
+                SapuanSecondaryButton(
+                    text = "Tutup",
                     onClick = onDismiss,
-                    border = BorderStroke(1.dp, MovioColors.Line),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MovioColors.TextPrimary,
-                    ),
-                    modifier = Modifier.heightIn(min = 52.dp),
-                ) {
-                    Text(text = "Batal", style = MovioType.Label)
-                }
-                Button(
-                    onClick = { onApply(current.copy(kind = kind, language = language)) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MovioColors.Accent,
-                        contentColor = MovioColors.OnAccent,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text(text = "Terapkan Filter", style = MovioType.Label)
-                }
+                    modifier = Modifier.weight(1f),
+                )
+                SapuanPrimaryButton(
+                    text = "Terapkan",
+                    onClick = {
+                        onApply(current.copy(kind = kind, language = language))
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+        }
+    }
+}
+
+/** Pemilih genre langsung dari chip "Genre ›" pada Beranda. */
+@Composable
+fun GenrePickerSheet(
+    genres: List<String>,
+    activeGenre: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SapuanSheet(onDismissRequest = onDismiss, title = "Pilih Genre") {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            if (genres.isEmpty()) {
+                Text(
+                    text = "Genre akan bertambah otomatis saat sumber memuat rincian judul atau setelah TMDB tersedia.",
+                    style = MovioType.Body,
+                    color = MovioColors.TextSecondary,
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                SapuanPrimaryButton(
+                    text = "Tutup",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                return@Column
+            }
+
+            val ordered = listOf<String?>(null) + genres
+            for (g in ordered) {
+                val active = (g == null && activeGenre == null) || (g != null && g.equals(activeGenre, ignoreCase = true))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(MovioRadius.Button))
+                        .background(if (active) MovioColors.SurfaceChip else MovioColors.SurfaceRaised)
+                        .clickable {
+                            onSelect(g)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = g ?: "Semua genre",
+                        style = MovioType.ActionLabel,
+                        color = if (active) MovioColors.TextPrimary else MovioColors.TextValue,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (active) {
+                        Icon(
+                            imageVector = CheckIcon,
+                            contentDescription = "Aktif",
+                            tint = MovioColors.TextPrimary,
+                            modifier = Modifier.width(18.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
         }
     }
 }

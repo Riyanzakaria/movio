@@ -10,17 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -42,6 +38,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.movio.app.ui.components.SapuanDialog
+import id.movio.app.ui.components.SapuanPrimaryButton
+import id.movio.app.ui.components.SapuanSecondaryButton
+import id.movio.app.ui.components.SapuanSheet
 import id.movio.app.data.IdentityRepository
 import id.movio.app.data.IdentityRuntime
 import id.movio.app.data.RoomContactRow
@@ -65,7 +65,6 @@ private sealed interface ContactSheetState {
  * ditambah, diubah, dan dihapus dari sini; tidak ada undangan yang
  * dikirim dan tidak ada jaringan yang dipakai.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemanRoomScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -118,10 +117,14 @@ fun TemanRoomScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(MovioSpacing.ScreenPadding)) {
-            IdentityHeader(title = "Teman Room", onBack = onBack)
-            Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MovioColors.Bg)
+            .navigationBarsPadding(),
+    ) {
+        IdentityHeader(title = "Teman Room", onBack = onBack)
+        Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding, vertical = 6.dp)) {
             Text(
                 text = "Kontak dari kode teman yang kamu terima. Tersimpan di perangkat ini, bukan akun.",
                 style = MovioType.Body,
@@ -189,18 +192,11 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                     }
                     item {
                         Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                        OutlinedButton(
+                        SapuanSecondaryButton(
+                            text = "+ Tambah via Kode Teman",
                             onClick = { openSheet(ContactSheetState.Add) },
-                            shape = RoundedCornerShape(MovioRadius.Button),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MovioColors.Accent,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Text(text = "+ Tambah via Kode Teman", style = MovioType.Label)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Spacer(modifier = Modifier.height(MovioSpacing.Md))
                         Text(
                             text = "Teman Room tersimpan di perangkat ini, bukan akun.",
@@ -218,17 +214,11 @@ fun TemanRoomScreen(onBack: () -> Unit) {
 
     if (sheet != ContactSheetState.Closed) {
         val editing = (sheet as? ContactSheetState.Edit)?.contact
-        ModalBottomSheet(
+        SapuanSheet(
             onDismissRequest = { sheet = ContactSheetState.Closed },
-            containerColor = MovioColors.Surface,
+            title = if (editing == null) "Tambah Kontak" else "Ubah Kontak",
         ) {
-            Column(modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding)) {
-                Text(
-                    text = if (editing == null) "Tambah Kontak" else "Ubah Kontak",
-                    style = MovioType.Title,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 OutlinedTextField(
                     value = nameField,
                     onValueChange = {
@@ -242,7 +232,7 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                     textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MovioColors.Accent,
-                        unfocusedBorderColor = MovioColors.Line,
+                        unfocusedBorderColor = MovioColors.LineStrong,
                         cursorColor = MovioColors.Accent,
                     ),
                     modifier = Modifier.fillMaxWidth(),
@@ -265,29 +255,21 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                     textStyle = MovioType.Body.copy(color = MovioColors.TextPrimary),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MovioColors.Accent,
-                        unfocusedBorderColor = MovioColors.Line,
+                        unfocusedBorderColor = MovioColors.LineStrong,
                         cursorColor = MovioColors.Accent,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 sheetError?.let { error ->
                     Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.Danger)
+                    Text(text = error, style = MovioType.BodySmall, color = MovioColors.Warning)
                 }
                 Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                Button(
+                SapuanPrimaryButton(
+                    text = "Simpan",
                     onClick = { saveContact() },
-                    shape = RoundedCornerShape(MovioRadius.Button),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MovioColors.Accent,
-                        contentColor = MovioColors.OnAccent,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text(text = "Simpan", style = MovioType.Label)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (editing != null) {
                     TextButton(
                         onClick = { deleteTarget = editing },
@@ -296,42 +278,26 @@ fun TemanRoomScreen(onBack: () -> Unit) {
                         Text(
                             text = "Hapus kontak",
                             style = MovioType.Label,
-                            color = MovioColors.Danger,
+                            color = MovioColors.Destructive,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
             }
         }
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        SapuanDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = MovioColors.Surface,
-            title = {
-                Text(
-                    text = "Hapus ${target.name} dari Teman Room?",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteTarget = null
-                        sheet = ContactSheetState.Closed
-                        scope.launch {
-                            IdentityRuntime.read(context) { it.deleteContact(target.contactId) }
-                        }
-                    },
-                ) {
-                    Text(text = "Hapus", style = MovioType.Label, color = MovioColors.Danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(text = "Batal", style = MovioType.Label, color = MovioColors.TextSecondary)
+            title = "Hapus ${target.name} dari Teman Room?",
+            bodyText = "Kontak ini akan dihapus dari perangkat ini.",
+            confirmLabel = "Hapus",
+            isDestructive = true,
+            onConfirm = {
+                deleteTarget = null
+                sheet = ContactSheetState.Closed
+                scope.launch {
+                    IdentityRuntime.read(context) { it.deleteContact(target.contactId) }
                 }
             },
         )

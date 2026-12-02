@@ -1,435 +1,500 @@
 package id.movio.app.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
-import id.movio.app.ui.theme.MovioColors
 
 /**
- * Ikon navigasi & putar digambar sebagai vektor geometris sederhana
- * (viewport 24) — tanpa dependensi ikon eksternal.
+ * Seluruh ikon Movio digambar sendiri di grid 24×24: garis tegas 3.0–3.2u,
+ * ujung kotak (Square), sudut siku tajam (Miter), potongan siluet padat + cutout,
+ * dan kemiringan puncak khas monogram M — nol ikon template lunak bawaan.
  */
+private fun iconBuilder(name: String): ImageVector.Builder =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    )
 
-/** Beranda — rumah. */
-val HomeIcon: ImageVector = ImageVector.Builder(
-    name = "Beranda", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(4f, 11f)
-        lineTo(12f, 4f)
-        lineTo(20f, 11f)
-        lineTo(20f, 20f)
-        lineTo(14.5f, 20f)
-        lineTo(14.5f, 14.5f)
-        lineTo(9.5f, 14.5f)
-        lineTo(9.5f, 20f)
-        lineTo(4f, 20f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+private val SolidInk = SolidColor(Color.White)
 
-/** Cari — kaca pembesar (dua lingkaran EvenOdd + gagang). */
-val SearchIcon: ImageVector = ImageVector.Builder(
-    name = "Cari", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(3f, 9.5f)
-        arcTo(6.5f, 6.5f, 0f, true, true, 16f, 9.5f)
-        arcTo(6.5f, 6.5f, 0f, true, true, 3f, 9.5f)
+val HomeIcon: ImageVector = iconBuilder("MovioHome").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.0f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(3.5f, 10.2f)
+        lineTo(12f, 3.2f)
+        lineTo(20.5f, 10.2f)
+        lineTo(20.5f, 20.5f)
+        lineTo(14.8f, 20.5f)
+        lineTo(14.8f, 14.2f)
+        lineTo(9.2f, 14.2f)
+        lineTo(9.2f, 20.5f)
+        lineTo(3.5f, 20.5f)
         close()
-        moveTo(5f, 9.5f)
-        arcTo(4.5f, 4.5f, 0f, true, false, 14f, 9.5f)
-        arcTo(4.5f, 4.5f, 0f, true, false, 5f, 9.5f)
-        close()
-        moveTo(14.2f, 15.9f)
-        lineTo(15.9f, 14.2f)
-        lineTo(21.6f, 19.9f)
-        lineTo(19.9f, 21.6f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+    }
+}.build()
 
-/** Koleksi — pita penanda (bookmark), mengikuti set desain. */
-val BookmarkIcon: ImageVector = ImageVector.Builder(
-    name = "Koleksi", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(6f, 3f)
-        lineTo(18f, 3f)
-        quadTo(19f, 3f, 19f, 4f)
-        lineTo(19f, 21f)
-        lineTo(12f, 16.5f)
-        lineTo(5f, 21f)
-        lineTo(5f, 4f)
-        quadTo(5f, 3f, 6f, 3f)
+val HomeFilledIcon: ImageVector = iconBuilder("MovioHomeFilled").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        // Siluet rumah dengan pintu potong negatif di tengah bawah.
+        moveTo(2.8f, 9.8f)
+        lineTo(12f, 2.5f)
+        lineTo(21.2f, 9.8f)
+        lineTo(21.2f, 21f)
+        lineTo(14.6f, 21f)
+        lineTo(14.6f, 13.8f)
+        lineTo(9.4f, 13.8f)
+        lineTo(9.4f, 21f)
+        lineTo(2.8f, 21f)
         close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+    }
+}.build()
 
-/** Provider — lapisan bertumpuk, mengikuti set desain. */
-val LayersIcon: ImageVector = ImageVector.Builder(
-    name = "Provider", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 3f)
-        lineTo(22f, 8f)
-        lineTo(12f, 13f)
-        lineTo(2f, 8f)
+val SearchIcon: ImageVector = iconBuilder("MovioSearch").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(10.5f, 3.8f)
+        arcTo(6.7f, 6.7f, 0f, isMoreThanHalf = true, isPositiveArc = false, 10.5f, 17.2f)
+        arcTo(6.7f, 6.7f, 0f, isMoreThanHalf = true, isPositiveArc = false, 10.5f, 3.8f)
         close()
-        moveTo(4.2f, 12.1f)
-        lineTo(12f, 16f)
-        lineTo(19.8f, 12.1f)
-        lineTo(22f, 13.2f)
-        lineTo(12f, 18.2f)
-        lineTo(2f, 13.2f)
-        close()
-        moveTo(4.2f, 16.6f)
-        lineTo(12f, 20.5f)
-        lineTo(19.8f, 16.6f)
-        lineTo(22f, 17.7f)
-        lineTo(12f, 22.7f)
-        lineTo(2f, 17.7f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+        moveTo(15.6f, 15.6f)
+        lineTo(20.6f, 20.6f)
+    }
+}.build()
 
-/** Putar — segitiga. */
-val PlayIcon: ImageVector = ImageVector.Builder(
-    name = "Putar", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(8f, 5f)
-        lineTo(19f, 12f)
-        lineTo(8f, 19f)
+val BookmarkIcon: ImageVector = iconBuilder("MovioBookmark").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.0f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(5.5f, 3.5f)
+        lineTo(18.5f, 3.5f)
+        lineTo(18.5f, 20.5f)
+        lineTo(12f, 15.8f)
+        lineTo(5.5f, 20.5f)
         close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+    }
+}.build()
 
-/** Jeda — dua batang. */
-val PauseIcon: ImageVector = ImageVector.Builder(
-    name = "Jeda", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(6.5f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6.5f, 19f); close()
-        moveTo(14f, 5f); lineTo(17.5f, 5f); lineTo(17.5f, 19f); lineTo(14f, 19f); close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
-
-/** Episode sebelumnya — batang + segitiga ke kiri. */
-val PrevIcon: ImageVector = ImageVector.Builder(
-    name = "Sebelumnya", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(6f, 5f); lineTo(8.5f, 5f); lineTo(8.5f, 19f); lineTo(6f, 19f); close()
-        moveTo(19f, 5f); lineTo(10.5f, 12f); lineTo(19f, 19f); close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
-
-/** Episode berikutnya — segitiga ke kanan + batang. */
-val NextIcon: ImageVector = ImageVector.Builder(
-    name = "Berikutnya", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(5f, 5f); lineTo(13.5f, 12f); lineTo(5f, 19f); close()
-        moveTo(15.5f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(15.5f, 19f); close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
-
-/** Kunci layar — gembok (badan + busur belenggu, EvenOdd). */
-val LockIcon: ImageVector = ImageVector.Builder(
-    name = "Kunci", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 2f)
-        arcTo(5f, 5f, 0f, true, true, 12f, 12f)
-        arcTo(5f, 5f, 0f, true, true, 12f, 2f)
-        close()
-        moveTo(12f, 4.4f)
-        arcTo(2.6f, 2.6f, 0f, true, false, 12f, 9.6f)
-        arcTo(2.6f, 2.6f, 0f, true, false, 12f, 4.4f)
-        close()
-        moveTo(5f, 10f)
-        lineTo(19f, 10f)
-        quadTo(20f, 10f, 20f, 11f)
-        lineTo(20f, 21f)
-        quadTo(20f, 22f, 19f, 22f)
-        lineTo(5f, 22f)
-        quadTo(4f, 22f, 4f, 21f)
-        lineTo(4f, 11f)
-        quadTo(4f, 10f, 5f, 10f)
-        close()
-        moveTo(12f, 14f)
-        arcTo(1.8f, 1.8f, 0f, true, true, 12f, 17.6f)
-        arcTo(1.8f, 1.8f, 0f, true, true, 12f, 14f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
-
-/** Gambar-dalam-gambar — bingkai + jendela kecil. */
-val PipIcon: ImageVector = ImageVector.Builder(
-    name = "Gambar dalam gambar", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(3f, 5f)
-        quadTo(3f, 3f, 5f, 3f)
+val BookmarkFilledIcon: ImageVector = iconBuilder("MovioBookmarkFilled").apply {
+    path(fill = SolidInk) {
+        moveTo(5f, 3f)
         lineTo(19f, 3f)
-        quadTo(21f, 3f, 21f, 5f)
-        lineTo(21f, 19f)
-        quadTo(21f, 21f, 19f, 21f)
+        lineTo(19f, 21f)
+        lineTo(12f, 16f)
         lineTo(5f, 21f)
-        quadTo(3f, 21f, 3f, 19f)
         close()
-        moveTo(5.4f, 5.4f)
-        lineTo(5.4f, 18.6f)
-        lineTo(18.6f, 18.6f)
-        lineTo(18.6f, 5.4f)
-        close()
-        moveTo(12f, 12.5f)
-        lineTo(19.5f, 12.5f)
-        lineTo(19.5f, 19.5f)
-        lineTo(12f, 19.5f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+    }
+}.build()
 
-/** Kembali — chevron kiri. */
-val ChevronLeftIcon: ImageVector = ImageVector.Builder(
-    name = "Kembali", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(15.5f, 4.5f)
-        lineTo(17f, 6f)
-        lineTo(10.5f, 12f)
-        lineTo(17f, 18f)
-        lineTo(15.5f, 19.5f)
-        lineTo(7.5f, 12f)
+val LayersIcon: ImageVector = iconBuilder("MovioLayers").apply {
+    path(fill = SolidInk) {
+        moveTo(12f, 2.8f)
+        lineTo(21.2f, 7.8f)
+        lineTo(12f, 12.8f)
+        lineTo(2.8f, 7.8f)
         close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+    }
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(3.5f, 13.4f)
+        lineTo(12f, 17.8f)
+        lineTo(20.5f, 13.4f)
+        moveTo(3.5f, 17.2f)
+        lineTo(12f, 21.6f)
+        lineTo(20.5f, 17.2f)
+    }
+}.build()
 
-/** Lanjut — chevron kanan. */
-val ChevronRightIcon: ImageVector = ImageVector.Builder(
-    name = "Lanjut", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(8.5f, 4.5f)
-        lineTo(7f, 6f)
-        lineTo(13.5f, 12f)
-        lineTo(7f, 18f)
-        lineTo(8.5f, 19.5f)
-        lineTo(16.5f, 12f)
+/** Roda gigi 6-gigi kustom sesuai spesimen header Movio (grid 24×24, stroke tegas). */
+val SettingsIcon: ImageVector = iconBuilder("MovioSettings").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        // Bodi luar segi-6 + lingkaran cincin tengah berlubang dengan 6 gigi miring tajam.
+        moveTo(10.2f, 2.2f); lineTo(13.8f, 2.2f); lineTo(14.5f, 5.1f)
+        lineTo(16.6f, 6.0f); lineTo(19.1f, 4.4f); lineTo(21.6f, 6.9f)
+        lineTo(20.0f, 9.4f); lineTo(20.9f, 11.5f); lineTo(22.2f, 12.2f)
+        lineTo(22.2f, 15.8f); lineTo(19.3f, 16.5f); lineTo(18.0f, 18.4f)
+        lineTo(19.6f, 20.9f); lineTo(16.8f, 22.2f); lineTo(14.2f, 20.2f)
+        lineTo(12.0f, 20.6f); lineTo(9.8f, 20.2f); lineTo(7.2f, 22.2f)
+        lineTo(4.4f, 20.9f); lineTo(6.0f, 18.4f); lineTo(4.7f, 16.5f)
+        lineTo(1.8f, 15.8f); lineTo(1.8f, 12.2f); lineTo(3.1f, 11.5f)
+        lineTo(4.0f, 9.4f); lineTo(2.4f, 6.9f); lineTo(4.9f, 4.4f)
+        lineTo(7.4f, 6.0f); lineTo(9.5f, 5.1f); close()
+        // Lubang cincin tengah (EvenOdd cutout).
+        moveTo(12f, 8.2f)
+        arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 15.8f)
+        arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 8.2f)
         close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+    }
+}.build()
 
-/** Segarkan — panah melingkar. */
-val RefreshIcon: ImageVector = ImageVector.Builder(
-    name = "Segarkan", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 4f)
-        arcTo(8f, 8f, 0f, true, true, 20f, 12f)
-        arcTo(8f, 8f, 0f, true, true, 12f, 4f)
-        close()
-        moveTo(12f, 6.6f)
-        arcTo(5.4f, 5.4f, 0f, true, false, 17.4f, 12f)
-        arcTo(5.4f, 5.4f, 0f, true, false, 12f, 6.6f)
-        close()
-        moveTo(21.5f, 3.5f)
-        lineTo(21.8f, 9.8f)
-        lineTo(15.8f, 7.6f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+/** Ikon saring: dua batang horizontal + dua kotak berongga (transparan di tengah, nol blok solid). */
+val TuneIcon: ImageVector = iconBuilder("MovioTune").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        // Batang atas kiri & kanan mengapit kotak geser x=11..17.
+        moveTo(3f, 7.5f)
+        lineTo(10.5f, 7.5f)
+        moveTo(17.5f, 7.5f)
+        lineTo(21f, 7.5f)
+        // Batang bawah kiri & kanan mengapit kotak geser x=7..13.
+        moveTo(3f, 16.5f)
+        lineTo(6.5f, 16.5f)
+        moveTo(13.5f, 16.5f)
+        lineTo(21f, 16.5f)
+    }
+    // Kotak atas berlubang EvenOdd (terluar 10.5..17.5 × 4..11, lubang dalam 12.6..15.4 × 6.1..8.9).
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        moveTo(10.5f, 4.0f); lineTo(17.5f, 4.0f); lineTo(17.5f, 11.0f); lineTo(10.5f, 11.0f); close()
+        moveTo(12.6f, 6.1f); lineTo(15.4f, 6.1f); lineTo(15.4f, 8.9f); lineTo(12.6f, 8.9f); close()
+    }
+    // Kotak bawah berlubang EvenOdd (terluar 6.5..13.5 × 13..20, lubang dalam 8.6..11.4 × 15.1..17.9).
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        moveTo(6.5f, 13.0f); lineTo(13.5f, 13.0f); lineTo(13.5f, 20.0f); lineTo(6.5f, 20.0f); close()
+        moveTo(8.6f, 15.1f); lineTo(11.4f, 15.1f); lineTo(11.4f, 17.9f); lineTo(8.6f, 17.9f); close()
+    }
+}.build()
 
-/** Penyetelan — tiga garis dengan kenop (untuk tombol Pengaturan). */
-val TuneIcon: ImageVector = ImageVector.Builder(
-    name = "Penyetelan", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(3f, 6f); lineTo(21f, 6f); lineTo(21f, 8f); lineTo(3f, 8f); close()
-        moveTo(3f, 11f); lineTo(21f, 11f); lineTo(21f, 13f); lineTo(3f, 13f); close()
-        moveTo(3f, 16f); lineTo(21f, 16f); lineTo(21f, 18f); lineTo(3f, 18f); close()
-        moveTo(15.5f, 4.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 15.5f, 9.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 15.5f, 4.5f)
+val PlayIcon: ImageVector = iconBuilder("MovioPlay").apply {
+    path(fill = SolidInk) {
+        moveTo(6.5f, 4f)
+        lineTo(19.5f, 12f)
+        lineTo(6.5f, 20f)
         close()
-        moveTo(8.5f, 9.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 8.5f, 14.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 8.5f, 9.5f)
-        close()
-        moveTo(17.5f, 14.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 17.5f, 19.5f)
-        arcTo(2.5f, 2.5f, 0f, true, true, 17.5f, 14.5f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+    }
+}.build()
 
-/** Riwayat — jam dengan jarum (untuk pencarian terakhir). */
-val HistoryIcon: ImageVector = ImageVector.Builder(
-    name = "Riwayat", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 3f)
-        arcTo(9f, 9f, 0f, true, true, 12f, 21f)
-        arcTo(9f, 9f, 0f, true, true, 12f, 3f)
-        close()
-        moveTo(12f, 5.6f)
-        arcTo(6.4f, 6.4f, 0f, true, false, 12f, 18.4f)
-        arcTo(6.4f, 6.4f, 0f, true, false, 12f, 5.6f)
-        close()
-        moveTo(11f, 7f)
-        lineTo(13f, 7f)
-        lineTo(13f, 11.2f)
-        lineTo(16.2f, 13.2f)
-        lineTo(15.2f, 14.9f)
-        lineTo(11f, 12.6f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+val PauseIcon: ImageVector = iconBuilder("MovioPause").apply {
+    path(fill = SolidInk) {
+        moveTo(5.8f, 4.2f); lineTo(10.2f, 4.2f); lineTo(10.2f, 19.8f); lineTo(5.8f, 19.8f); close()
+        moveTo(13.8f, 4.2f); lineTo(18.2f, 4.2f); lineTo(18.2f, 19.8f); lineTo(13.8f, 19.8f); close()
+    }
+}.build()
 
-/** Terverifikasi — tanda centang dalam lingkaran (EvenOdd). */
-val CheckCircleIcon: ImageVector = ImageVector.Builder(
-    name = "Terverifikasi", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
+val PrevIcon: ImageVector = iconBuilder("MovioPrev").apply {
+    path(fill = SolidInk) {
+        moveTo(5f, 5f); lineTo(8f, 5f); lineTo(8f, 19f); lineTo(5f, 19f); close()
+        moveTo(19f, 5f); lineTo(19f, 19f); lineTo(9f, 12f); close()
+    }
+}.build()
+
+val NextIcon: ImageVector = iconBuilder("MovioNext").apply {
+    path(fill = SolidInk) {
+        moveTo(16f, 5f); lineTo(19f, 5f); lineTo(19f, 19f); lineTo(16f, 19f); close()
+        moveTo(5f, 5f); lineTo(5f, 19f); lineTo(15f, 12f); close()
+    }
+}.build()
+
+val MoreDotsIcon: ImageVector = iconBuilder("MovioMoreVert").apply {
+    path(fill = SolidInk) {
+        moveTo(10.2f, 3.6f); lineTo(13.8f, 3.6f); lineTo(13.8f, 7.2f); lineTo(10.2f, 7.2f); close()
+        moveTo(10.2f, 10.2f); lineTo(13.8f, 10.2f); lineTo(13.8f, 13.8f); lineTo(10.2f, 13.8f); close()
+        moveTo(10.2f, 16.8f); lineTo(13.8f, 16.8f); lineTo(13.8f, 20.4f); lineTo(10.2f, 20.4f); close()
+    }
+}.build()
+
+val MoreHorizIcon: ImageVector = iconBuilder("MovioMoreHoriz").apply {
+    path(fill = SolidInk) {
+        moveTo(3.6f, 10.2f); lineTo(7.2f, 10.2f); lineTo(7.2f, 13.8f); lineTo(3.6f, 13.8f); close()
+        moveTo(10.2f, 10.2f); lineTo(13.8f, 10.2f); lineTo(13.8f, 13.8f); lineTo(10.2f, 13.8f); close()
+        moveTo(16.8f, 10.2f); lineTo(20.4f, 10.2f); lineTo(20.4f, 13.8f); lineTo(16.8f, 13.8f); close()
+    }
+}.build()
+
+val StarIcon: ImageVector = iconBuilder("MovioStar").apply {
+    path(fill = SolidInk) {
+        moveTo(12f, 2.2f)
+        lineTo(14.9f, 8.4f)
+        lineTo(21.7f, 9.2f)
+        lineTo(16.7f, 13.9f)
+        lineTo(18.0f, 20.6f)
+        lineTo(12f, 17.3f)
+        lineTo(6.0f, 20.6f)
+        lineTo(7.3f, 13.9f)
+        lineTo(2.3f, 9.2f)
+        lineTo(9.1f, 8.4f)
+        close()
+    }
+}.build()
+
+val ChevronLeftIcon: ImageVector = iconBuilder("MovioChevronLeft").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(15.2f, 4.5f)
+        lineTo(7.6f, 12f)
+        lineTo(15.2f, 19.5f)
+    }
+}.build()
+
+val ChevronRightIcon: ImageVector = iconBuilder("MovioChevronRight").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(8.8f, 4.5f)
+        lineTo(16.4f, 12f)
+        lineTo(8.8f, 19.5f)
+    }
+}.build()
+
+val RefreshIcon: ImageVector = iconBuilder("MovioRefresh").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.0f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(19.5f, 12f)
+        arcTo(7.5f, 7.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 16.8f, 6.2f)
+        moveTo(14f, 6.8f)
+        lineTo(19.5f, 6.8f)
+        lineTo(19.5f, 2.5f)
+    }
+}.build()
+
+val HistoryIcon: ImageVector = iconBuilder("MovioHistory").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(12f, 4.2f)
+        arcTo(7.8f, 7.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 19.8f, 12f)
+        arcTo(7.8f, 7.8f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 4.2f)
+        moveTo(12f, 7.5f)
+        lineTo(12f, 12.2f)
+        lineTo(15.6f, 14.5f)
+    }
+}.build()
+
+val CheckIcon: ImageVector = iconBuilder("MovioCheck").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(4.5f, 12.5f)
+        lineTo(9.5f, 17.5f)
+        lineTo(19.5f, 6.5f)
+    }
+}.build()
+
+val CheckCircleIcon: ImageVector = iconBuilder("MovioCheckCircle").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(12f, 3.2f)
+        arcTo(8.8f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 20.8f)
+        arcTo(8.8f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 3.2f)
+        moveTo(8.2f, 12.3f)
+        lineTo(11f, 15.1f)
+        lineTo(16.2f, 9.4f)
+    }
+}.build()
+
+val AlertIcon: ImageVector = iconBuilder("MovioAlert").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
         moveTo(12f, 2.5f)
-        arcTo(9.5f, 9.5f, 0f, true, true, 12f, 21.5f)
-        arcTo(9.5f, 9.5f, 0f, true, true, 12f, 2.5f)
+        lineTo(22.2f, 20.5f)
+        lineTo(1.8f, 20.5f)
         close()
-        moveTo(12f, 5.1f)
-        arcTo(6.9f, 6.9f, 0f, true, false, 12f, 18.9f)
-        arcTo(6.9f, 6.9f, 0f, true, false, 12f, 5.1f)
-        close()
-        moveTo(10.6f, 15.8f)
-        lineTo(6.9f, 12.1f)
-        lineTo(8.6f, 10.4f)
-        lineTo(10.6f, 12.4f)
-        lineTo(15.2f, 7.8f)
-        lineTo(16.9f, 9.5f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+        // Batang seru & titik sebagai potongan negatif.
+        moveTo(10.6f, 8.8f); lineTo(13.4f, 8.8f); lineTo(13.1f, 14.8f); lineTo(10.9f, 14.8f); close()
+        moveTo(10.6f, 16.4f); lineTo(13.4f, 16.4f); lineTo(13.4f, 18.6f); lineTo(10.6f, 18.6f); close()
+    }
+}.build()
 
-/** Perhatian — segitiga dengan tanda seru (EvenOdd). */
-val AlertIcon: ImageVector = ImageVector.Builder(
-    name = "Perhatian", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 3f)
-        lineTo(22f, 20f)
-        lineTo(2f, 20f)
-        close()
-        moveTo(11f, 9.5f)
-        lineTo(13f, 9.5f)
-        lineTo(13f, 14.5f)
-        lineTo(11f, 14.5f)
-        close()
-        moveTo(12f, 15.8f)
-        arcTo(1.2f, 1.2f, 0f, true, true, 12f, 18.2f)
-        arcTo(1.2f, 1.2f, 0f, true, true, 12f, 15.8f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+val CloseIcon: ImageVector = iconBuilder("MovioClose").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(5.5f, 5.5f); lineTo(18.5f, 18.5f)
+        moveTo(18.5f, 5.5f); lineTo(5.5f, 18.5f)
+    }
+}.build()
 
-/** Tutup — tanda silang. */
-val CloseIcon: ImageVector = ImageVector.Builder(
-    name = "Tutup", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(6.4f, 5f)
-        lineTo(12f, 10.6f)
-        lineTo(17.6f, 5f)
-        lineTo(19f, 6.4f)
-        lineTo(13.4f, 12f)
-        lineTo(19f, 17.6f)
-        lineTo(17.6f, 19f)
-        lineTo(12f, 13.4f)
-        lineTo(6.4f, 19f)
-        lineTo(5f, 17.6f)
-        lineTo(10.6f, 12f)
-        lineTo(5f, 6.4f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+val PlusIcon: ImageVector = iconBuilder("MovioPlus").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.2f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(12f, 4.5f); lineTo(12f, 19.5f)
+        moveTo(4.5f, 12f); lineTo(19.5f, 12f)
+    }
+}.build()
 
+val ShareIcon: ImageVector = iconBuilder("MovioShare").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(12f, 3.8f); lineTo(12f, 14.5f)
+        moveTo(7.5f, 8.2f); lineTo(12f, 3.5f); lineTo(16.5f, 8.2f)
+        moveTo(4.5f, 14.5f); lineTo(4.5f, 19.8f); lineTo(19.5f, 19.8f); lineTo(19.5f, 14.5f)
+    }
+}.build()
 
-/** Tambah — tanda plus sederhana (untuk aksi Tambah Repository). */
-val PlusIcon: ImageVector = ImageVector.Builder(
-    name = "Tambah", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(11f, 5f); lineTo(13f, 5f); lineTo(13f, 11f); lineTo(19f, 11f)
-        lineTo(19f, 13f); lineTo(13f, 13f); lineTo(13f, 19f); lineTo(11f, 19f)
-        lineTo(11f, 13f); lineTo(5f, 13f); lineTo(5f, 11f); lineTo(11f, 11f)
-        close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-).build()
+val DownloadIcon: ImageVector = iconBuilder("MovioDownload").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(12f, 3.8f); lineTo(12f, 14.5f)
+        moveTo(7.2f, 10.2f); lineTo(12f, 15.2f); lineTo(16.8f, 10.2f)
+        moveTo(4.5f, 19.5f); lineTo(19.5f, 19.5f)
+    }
+}.build()
 
-/** Info — huruf i di dalam lingkaran (untuk Dialog Info Otorisasi). */
-val InfoIcon: ImageVector = ImageVector.Builder(
-    name = "Info", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).addPath(
-    pathData = androidx.compose.ui.graphics.vector.PathData {
-        moveTo(12f, 2f)
-        arcTo(10f, 10f, 0f, true, true, 12f, 22f)
-        arcTo(10f, 10f, 0f, true, true, 12f, 2f)
+val TrashIcon: ImageVector = iconBuilder("MovioTrash").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(4f, 6.5f); lineTo(20f, 6.5f)
+        moveTo(9f, 3.8f); lineTo(15f, 3.8f)
+        moveTo(6.2f, 6.5f); lineTo(7.2f, 20.2f); lineTo(16.8f, 20.2f); lineTo(17.8f, 6.5f)
+        moveTo(10.2f, 10.5f); lineTo(10.5f, 16.5f)
+        moveTo(13.8f, 10.5f); lineTo(13.5f, 16.5f)
+    }
+}.build()
+
+val BackupCodeIcon: ImageVector = iconBuilder("MovioBackupCode").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(8.5f, 5.5f); lineTo(4f, 5.5f); lineTo(4f, 18.5f); lineTo(8.5f, 18.5f)
+        moveTo(15.5f, 5.5f); lineTo(20f, 5.5f); lineTo(20f, 18.5f); lineTo(15.5f, 18.5f)
+        moveTo(9.8f, 16f); lineTo(14.2f, 8f)
+    }
+}.build()
+
+val SubtitleIcon: ImageVector = iconBuilder("MovioSubtitle").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        moveTo(2.5f, 4.8f); lineTo(21.5f, 4.8f); lineTo(21.5f, 19.2f); lineTo(2.5f, 19.2f); close()
+        moveTo(5.8f, 11.2f); lineTo(11.4f, 11.2f); lineTo(11.4f, 13.4f); lineTo(5.8f, 13.4f); close()
+        moveTo(13.0f, 11.2f); lineTo(18.2f, 11.2f); lineTo(18.2f, 13.4f); lineTo(13.0f, 13.4f); close()
+        moveTo(5.8f, 14.8f); lineTo(18.2f, 14.8f); lineTo(18.2f, 16.8f); lineTo(5.8f, 16.8f); close()
+    }
+}.build()
+
+val InfoIcon: ImageVector = iconBuilder("MovioInfo").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        moveTo(12f, 2.8f)
+        arcTo(9.2f, 9.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 21.2f)
+        arcTo(9.2f, 9.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 2.8f)
         close()
-        moveTo(12f, 4f)
-        arcTo(8f, 8f, 0f, true, false, 12f, 20f)
-        arcTo(8f, 8f, 0f, true, false, 12f, 4f)
-        close()
-        moveTo(11f, 10f); lineTo(13f, 10f); lineTo(13f, 17f); lineTo(11f, 17f); close()
-        moveTo(11f, 6.5f); lineTo(13f, 6.5f); lineTo(13f, 8.5f); lineTo(11f, 8.5f); close()
-    },
-    fill = SolidColor(MovioColors.TextPrimary),
-    pathFillType = PathFillType.EvenOdd,
-).build()
+        moveTo(10.6f, 7f); lineTo(13.4f, 7f); lineTo(13.4f, 9.4f); lineTo(10.6f, 9.4f); close()
+        moveTo(10.6f, 11f); lineTo(13.4f, 11f); lineTo(13.4f, 17f); lineTo(10.6f, 17f); close()
+    }
+}.build()
+
+val LockIcon: ImageVector = iconBuilder("MovioLock").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(7.5f, 10.5f)
+        lineTo(7.5f, 7.2f)
+        arcTo(4.5f, 4.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 16.5f, 7.2f)
+        lineTo(16.5f, 10.5f)
+        moveTo(4.8f, 10.5f); lineTo(19.2f, 10.5f); lineTo(19.2f, 20.2f); lineTo(4.8f, 20.2f); close()
+    }
+}.build()
+
+val PipIcon: ImageVector = iconBuilder("MovioPip").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(3.2f, 4.5f); lineTo(20.8f, 4.5f); lineTo(20.8f, 19.5f); lineTo(3.2f, 19.5f); close()
+    }
+    path(fill = SolidInk) {
+        moveTo(11.5f, 11.2f); lineTo(19f, 11.2f); lineTo(19f, 17.5f); lineTo(11.5f, 17.5f); close()
+    }
+}.build()
+
+val ArrowUpRightIcon: ImageVector = iconBuilder("MovioArrowUpRight").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 3.0f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(6.5f, 17.5f); lineTo(17.5f, 6.5f)
+        moveTo(8.5f, 6.5f); lineTo(17.5f, 6.5f); lineTo(17.5f, 15.5f)
+    }
+}.build()

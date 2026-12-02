@@ -36,12 +36,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import id.movio.app.data.AppSettings
+import id.movio.app.data.EpisodeFrameStore
 import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.LockIcon
 import id.movio.app.ui.components.NextIcon
@@ -100,6 +105,9 @@ data class PlayerUiState(
     val ambient: Color,
     /** Label kualitas kandidat yang sedang diputar, mis. "1080p" — dari data tautan nyata. */
     val qualityLabel: String,
+    val frameTitleKey: String = "",
+    val frameEpisodeNumber: Int? = null,
+    val frameEpisodeIndex: Int = 0,
 )
 
 interface PlayerActions {
@@ -170,15 +178,14 @@ fun PlayerSurface(
             .background(state.ambient),
     ) {
         var playerView by remember { mutableStateOf<PlayerView?>(null) }
+        val hostContext = LocalContext.current
+        val settingsVersion by AppSettings.version.collectAsState()
+        val subPrefs = remember(settingsVersion) { AppSettings.subtitlePreferences(hostContext) }
+
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player
-                    // Gaya subtitle lunak ditetapkan sendiri, tidak
-                    // menuruni gaya teks sistem perangkat: teks putih
-                    // bergaris tepi hitam tipis di atas video, tanpa
-                    // blok latar pekat — tampang standar aplikasi
-                    // streaming, terbaca di adegan terang maupun gelap.
                     subtitleView?.setStyle(
                         androidx.media3.ui.CaptionStyleCompat(
                             android.graphics.Color.WHITE,
@@ -189,6 +196,7 @@ fun PlayerSurface(
                             null,
                         ),
                     )
+                    subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subPrefs.size.scale)
                     subtitleView?.setApplyEmbeddedStyles(false)
                     useController = false
                     resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -204,6 +212,44 @@ fun PlayerSurface(
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        LaunchedEffect(playerView, subPrefs) {
+            playerView?.subtitleView?.setFractionalTextSize(
+                SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subPrefs.size.scale,
+            )
+            playerView?.subtitleView?.setStyle(
+                androidx.media3.ui.CaptionStyleCompat(
+                    android.graphics.Color.WHITE,
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                    androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    android.graphics.Color.BLACK,
+                    null,
+                ),
+            )
+        }
+
+        // Tangkap satu bingkai WebP 320×180 secara diam sesudah episode diputar >= 5 detik.
+        val pastCaptureThreshold = state.isPlaying && state.positionMs >= 5_000L && state.frameTitleKey.isNotBlank()
+        LaunchedEffect(pastCaptureThreshold, state.frameTitleKey, state.frameEpisodeNumber, state.frameEpisodeIndex) {
+            if (!pastCaptureThreshold) return@LaunchedEffect
+            val existing = EpisodeFrameStore.framePathFor(
+                context = hostContext,
+                titleKey = state.frameTitleKey,
+                episodeNumber = state.frameEpisodeNumber,
+                episodeIndex = state.frameEpisodeIndex,
+            )
+            if (existing == null) {
+                val sv = playerView?.videoSurfaceView as? android.view.SurfaceView
+                EpisodeFrameStore.captureFromSurface(
+                    context = hostContext,
+                    surfaceView = sv,
+                    titleKey = state.frameTitleKey,
+                    episodeNumber = state.frameEpisodeNumber,
+                    episodeIndex = state.frameEpisodeIndex,
+                )
+            }
+        }
 
         // Zona subtitle dilindungi: selama kontrol tampil, SubtitleView
         // diangkat setinggi zona kendali bawah (label waktu + seek + baris

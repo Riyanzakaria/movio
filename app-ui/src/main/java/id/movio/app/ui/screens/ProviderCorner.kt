@@ -2,7 +2,9 @@ package id.movio.app.ui.screens
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,24 +12,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,18 +47,23 @@ import id.movio.app.data.RegistryRestorer
 import id.movio.app.data.RepositoryRecord
 import id.movio.app.data.RepoPlugin
 import id.movio.app.data.RepoPreview
+import id.movio.app.data.RegistryRepository.Companion.SEED_REPO_ID
 import id.movio.app.data.SeedState
 import id.movio.app.data.UpdateCandidate
-import id.movio.domain.PosterMachine
+import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.runtime.RuntimeState
 import id.movio.app.runtime.RuntimeStatus
 import id.movio.app.ui.components.AlertIcon
-import id.movio.app.ui.components.CheckCircleIcon
-import id.movio.app.ui.components.HistoryIcon
-import id.movio.app.ui.components.PlusIcon
+import id.movio.app.ui.components.InfoIcon
+import id.movio.app.ui.components.LayersIcon
+import id.movio.app.ui.components.MovioTabHeader
 import id.movio.app.ui.components.ProviderSkeleton
-import id.movio.app.ui.components.RefreshIcon
+import id.movio.app.ui.components.SapuanDialog
+import id.movio.app.ui.components.SapuanPrimaryButton
+import id.movio.app.ui.components.SapuanSecondaryButton
+import id.movio.app.ui.components.SapuanSwitch
+import id.movio.app.ui.components.TrashIcon
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -327,16 +331,23 @@ fun authorizationColor(authorization: String?): Color = when (authorization) {
 fun ProviderScreen(
     onOpenBeranda: () -> Unit,
     onOpenProvider: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val model = remember { ProviderCornerModel(context) }
     val state by model.state.collectAsState()
+
     var showAddRepo by remember { mutableStateOf(false) }
     var showAuthInfo by remember { mutableStateOf(false) }
     var showResults by remember { mutableStateOf(false) }
+    var showSeedAbout by remember { mutableStateOf(false) }
     var sheetRecord by remember { mutableStateOf<ArtifactRecord?>(null) }
     var deleteRecord by remember { mutableStateOf<ArtifactRecord?>(null) }
     var deleteRepo by remember { mutableStateOf<RepositoryRecord?>(null) }
+
+    val expandedRepos = remember {
+        mutableStateMapOf(SEED_REPO_ID to true)
+    }
 
     LaunchedEffect(Unit) { model.refresh() }
     val recoveredTick by RuntimeRecovery.recoveredTick.collectAsState()
@@ -344,168 +355,290 @@ fun ProviderScreen(
         if (recoveredTick > 0) model.refresh()
     }
 
+    state.toast?.let {
+        LaunchedEffect(it) {
+            kotlinx.coroutines.delay(3_500)
+            model.consumeToast()
+        }
+    }
+
+    val bottomClearance = if (PlayerSession.sessionTitle != null) 172.dp else 104.dp
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(MovioSpacing.ScreenPadding),
+            .background(MovioColors.Bg),
     ) {
-        Text(text = "Provider", style = MovioType.Display, color = MovioColors.TextPrimary)
-        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-        Text(
-            text = "Sumber tontonan yang terpasang di aplikasi ini, beserta label hak kontennya. " +
-                "Ini satu-satunya tempat istilah teknis provider tampil.",
-            style = MovioType.Body,
-            color = MovioColors.TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        MovioTabHeader(title = "Provider", onOpenSettings = onOpenSettings)
 
-        when (val runtime = state.runtime) {
-            RuntimeState.Loading -> ProviderSkeleton(embedded = true)
-            is RuntimeState.Unreachable -> {
-                Text(
-                    text = "Runtime belum tersambung",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                Text(text = runtime.reason, style = MovioType.BodySmall, color = MovioColors.TextSecondary)
-                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                Button(
-                    onClick = { model.refresh() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MovioColors.Accent,
-                        contentColor = MovioColors.Bg,
-                    ),
-                ) { Text(text = "Coba lagi") }
-            }
-            is RuntimeState.Connected -> {
-                ProviderSummaryCard(state = state, onRefresh = { model.refresh() })
-                state.seedNote?.let { note ->
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = bottomClearance),
+        ) {
+            Text(
+                text = "Sumber katalog berasal dari daftar plugin di bawah ini. Nyalakan atau matikan masing-masing sumber sesuai kebutuhan.",
+                style = MovioType.BodySmall,
+                color = MovioColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+
+            when (val runtime = state.runtime) {
+                RuntimeState.Loading -> {
+                    Box(modifier = Modifier.padding(16.dp)) {
+                        ProviderSkeleton(embedded = true)
+                    }
+                }
+                is RuntimeState.Unreachable -> {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Layanan sumber belum siap",
+                            style = MovioType.Headline,
+                            color = MovioColors.TextPrimary,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = runtime.reason,
+                            style = MovioType.BodySmall,
+                            color = MovioColors.TextSecondary,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SapuanPrimaryButton(
+                            text = "Coba Lagi",
+                            onClick = { model.refresh() },
+                        )
+                    }
+                }
+                is RuntimeState.Connected -> {
+                    state.seedNote?.let { note ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .clip(RoundedCornerShape(MovioRadius.Card))
+                                .background(MovioColors.Surface)
+                                .border(1.dp, MovioColors.SurfaceChip, RoundedCornerShape(MovioRadius.Card))
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = AlertIcon,
+                                contentDescription = null,
+                                tint = MovioColors.Warning,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = note,
+                                style = MovioType.BodySmall,
+                                color = MovioColors.TextSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    state.busyLabel?.let { label ->
+                        Text(
+                            text = label,
+                            style = MovioType.Caption,
+                            color = MovioColors.TextValue,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
+                    state.toast?.let { toast ->
+                        Text(
+                            text = toast,
+                            style = MovioType.Caption,
+                            color = MovioColors.TextPrimary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(MovioRadius.Button))
+                                .background(MovioColors.SurfaceRaised)
+                                .border(1.dp, MovioColors.LineStrong, RoundedCornerShape(MovioRadius.Button))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+
+                    if (state.rows.isEmpty() && !state.loading) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MovioColors.Surface)
+                                .border(1.dp, MovioColors.SurfaceChip, RoundedCornerShape(16.dp))
+                                .padding(18.dp),
+                        ) {
+                            Text(
+                                text = "Belum ada sumber terpasang",
+                                style = MovioType.Headline,
+                                color = MovioColors.TextPrimary,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Ambil daftar awal bawaan Movio atau tambahkan alamat repository plugin sendiri.",
+                                style = MovioType.BodySmall,
+                                color = MovioColors.TextSecondary,
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            SapuanPrimaryButton(
+                                text = "Ambil Daftar Awal",
+                                onClick = { model.runBootstrap() },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else {
+                        val seedRows = state.rows.filter {
+                            it.record.source == "seed" || it.record.source == "bundled" || it.record.repoId == SEED_REPO_ID
+                        }
+                        val repoById = state.repositories.associateBy { it.repoId }
+                        val customRepoIds = (state.repositories.map { it.repoId } + state.rows.mapNotNull { it.record.repoId })
+                            .filter { it != SEED_REPO_ID }
+                            .distinct()
+                        val looseFileRows = state.rows.filter {
+                            it.record.source == "file" && it.record.repoId == null
+                        }
+
+                        if (seedRows.isNotEmpty()) {
+                            GroupLabel("Daftar Bawaan")
+                            CollapsibleRepositoryCard(
+                                title = "Movio Seed",
+                                subtitle = "Daftar awal terverifikasi • ${seedRows.size} sumber",
+                                rows = seedRows,
+                                expanded = expandedRepos.getOrDefault(SEED_REPO_ID, true),
+                                onToggleExpand = {
+                                    expandedRepos[SEED_REPO_ID] = !expandedRepos.getOrDefault(SEED_REPO_ID, true)
+                                },
+                                onToggleProvider = { rec, on -> model.setEnabled(rec, on) },
+                                onClickProvider = { rec -> sheetRecord = rec },
+                                onRetryRestore = { model.refresh() },
+                            )
+                        }
+
+                        if (customRepoIds.isNotEmpty()) {
+                            GroupLabel("Repository Tambahan")
+                            for (repoId in customRepoIds) {
+                                val repo = repoById[repoId]
+                                val repoRows = state.rows.filter { it.record.repoId == repoId }
+                                val isExpanded = expandedRepos.getOrPut(repoId) { false }
+                                val hostUrl = repo?.url
+                                    ?.removePrefix("https://")
+                                    ?.removePrefix("http://")
+                                    ?.substringBefore('/')
+                                CollapsibleRepositoryCard(
+                                    title = repo?.name ?: repoId,
+                                    subtitle = hostUrl ?: "${repoRows.size} sumber terpasang",
+                                    rows = repoRows,
+                                    expanded = isExpanded,
+                                    onToggleExpand = { expandedRepos[repoId] = !isExpanded },
+                                    onToggleProvider = { rec, on -> model.setEnabled(rec, on) },
+                                    onClickProvider = { rec -> sheetRecord = rec },
+                                    onRetryRestore = { model.refresh() },
+                                    onDeleteRepo = repo?.takeIf { it.kind != "seed" }?.let { r -> { deleteRepo = r } },
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                        }
+
+                        if (looseFileRows.isNotEmpty()) {
+                            GroupLabel("Dari Berkas")
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MovioColors.Surface)
+                                    .border(1.dp, MovioColors.SurfaceChip, RoundedCornerShape(16.dp)),
+                            ) {
+                                looseFileRows.forEachIndexed { idx, row ->
+                                    if (idx > 0) HorizontalDivider(color = Color(0xFF1B1B22))
+                                    ProviderSwitchRow(
+                                        row = row,
+                                        onToggle = { enabled -> model.setEnabled(row.record, enabled) },
+                                        onClick = { sheetRecord = row.record },
+                                        onRetry = { model.refresh() },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                    ) {
+                        SapuanPrimaryButton(
+                            text = "Tambah Repository",
+                            onClick = { showAddRepo = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SapuanSecondaryButton(
+                                text = "Periksa Pembaruan",
+                                onClick = { model.checkUpdates() },
+                                modifier = Modifier.weight(1f),
+                            )
+                            SapuanSecondaryButton(
+                                text = "Hasil Impor",
+                                onClick = { showResults = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(MovioRadius.Card))
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(MovioColors.Surface)
-                            .padding(MovioSpacing.Lg),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .border(1.dp, MovioColors.SurfaceChip, RoundedCornerShape(16.dp))
+                            .clickable { showSeedAbout = true }
+                            .padding(horizontal = 14.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
-                            imageVector = AlertIcon,
+                            imageVector = InfoIcon,
                             contentDescription = null,
-                            tint = MovioColors.Warning,
-                            modifier = Modifier.size(18.dp),
+                            tint = MovioColors.TextValue,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(MovioSpacing.Md))
-                        Text(
-                            text = note,
-                            style = MovioType.BodySmall,
-                            color = MovioColors.TextSecondary,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { showAddRepo = true }) {
-                        Icon(
-                            imageVector = PlusIcon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-                        Text(text = "Tambah Repository", color = MovioColors.Accent)
-                    }
-                    Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-                    TextButton(onClick = { showResults = true }) {
-                        Icon(
-                            imageVector = HistoryIcon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-                        Text(text = "Hasil Import", color = MovioColors.TextPrimary)
-                    }
-                }
-                if (state.rows.isEmpty() && state.loading) {
-                    Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                    Text(
-                        text = "Memuat provider…",
-                        style = MovioType.Headline,
-                        color = MovioColors.TextPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                    Text(
-                        text = "Daftar tersimpan sedang dibaca dan runtime diperiksa.",
-                        style = MovioType.Body,
-                        color = MovioColors.TextSecondary,
-                    )
-                }
-                if (state.rows.isEmpty() && !state.loading) {
-                    Spacer(modifier = Modifier.height(MovioSpacing.Lg))
-                    Text(
-                        text = "Belum ada provider terpasang.",
-                        style = MovioType.Headline,
-                        color = MovioColors.TextPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(MovioSpacing.Sm))
-                    Text(
-                        text = "Ambil daftar awal untuk mengisi aplikasi dari sumber resminya, " +
-                            "atau tambahkan repository sendiri.",
-                        style = MovioType.Body,
-                        color = MovioColors.TextSecondary,
-                    )
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    Button(
-                        onClick = { model.runBootstrap() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MovioColors.Accent,
-                            contentColor = MovioColors.Bg,
-                        ),
-                    ) { Text(text = "Ambil Daftar Awal") }
-                }
-                state.busyLabel?.let { label ->
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    Text(text = label, style = MovioType.BodySmall, color = MovioColors.TextSecondary)
-                }
-                state.toast?.let { toast ->
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    Text(text = toast, style = MovioType.BodySmall, color = MovioColors.Success)
-                }
-                if (state.repositories.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xl))
-                    Text(text = "Repository", style = MovioType.Headline, color = MovioColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    for (repo in state.repositories) {
-                        RepositoryRow(repo = repo, onDelete = { deleteRepo = repo })
-                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    }
-                }
-                if (state.rows.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xl))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Provider",
-                            style = MovioType.Headline,
-                            color = MovioColors.TextPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { model.checkUpdates() }) {
-                            Text(text = "Periksa Pembaruan", color = MovioColors.Accent)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tentang Daftar Awal",
+                                style = MovioType.ActionLabel,
+                                color = MovioColors.TextPrimary,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Movio memuat daftar sumber terverifikasi pada pemasangan pertama agar kamu bisa langsung menjelajah tanpa menyiapkan plugin satu per satu.",
+                                style = MovioType.CardState,
+                                color = MovioColors.TextSecondary,
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    for (row in state.rows) {
-                        ProviderRow(
-                            row = row,
-                            onClick = { sheetRecord = row.record },
-                            onAuthInfo = { showAuthInfo = true },
-                        )
-                        Spacer(modifier = Modifier.height(MovioSpacing.Md))
-                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Menonaktifkan atau menghapus sumber tidak menghilangkan judul dari Riwayat dan Tersimpan.",
+                        style = MovioType.CardState,
+                        color = MovioColors.TextMuted,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.navigationBarsPadding())
         }
     }
 
@@ -520,6 +653,16 @@ fun ProviderScreen(
     }
     if (showAuthInfo) {
         AuthorizationInfoDialog(onDismiss = { showAuthInfo = false })
+    }
+    if (showSeedAbout) {
+        SapuanDialog(
+            onDismissRequest = { showSeedAbout = false },
+            title = "Tentang Daftar Awal (Movio Seed)",
+            bodyText = "Movio Seed adalah kumpulan plugin terverifikasi tanda tangan digitalnya yang dipasang otomatis saat pemasangan baru. Semua konten tetap mengalir langsung dari masing-masing sumber; kamu bebas menyalakan, mematikan, atau menggantinya kapan pun.",
+            confirmLabel = "Mengerti",
+            dismissLabel = null,
+            onConfirm = { showSeedAbout = false },
+        )
     }
     if (showResults) {
         ImportResultsDialog(results = state.results, onDismiss = { showResults = false })
@@ -574,205 +717,205 @@ fun ProviderScreen(
 }
 
 @Composable
-private fun ProviderSummaryCard(state: ProviderCornerState, onRefresh: () -> Unit) {
-    val total = state.rows.size
-    val active = state.rows.count { it.record.enabled }
+private fun GroupLabel(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MovioType.Caption.copy(
+            letterSpacing = androidx.compose.ui.unit.TextUnit(0.06f, androidx.compose.ui.unit.TextUnitType.Em),
+        ),
+        color = MovioColors.TextMuted,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun CollapsibleRepositoryCard(
+    title: String,
+    subtitle: String,
+    rows: List<ProviderRowUi>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onToggleProvider: (ArtifactRecord, Boolean) -> Unit,
+    onClickProvider: (ArtifactRecord) -> Unit,
+    onRetryRestore: () -> Unit,
+    onDeleteRepo: (() -> Unit)? = null,
+) {
+    val activeCount = rows.count { it.record.enabled }
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MovioRadius.Card))
-            .background(MovioColors.SurfaceRaised)
-            .padding(MovioSpacing.Lg),
+            .padding(horizontal = 16.dp)
+            .clip(shape)
+            .background(MovioColors.Surface)
+            .border(1.dp, MovioColors.SurfaceChip, shape),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "$total provider terdaftar · $active aktif",
-                    style = MovioType.Headline,
-                    color = MovioColors.TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                Text(
-                    text = "Runtime tersambung",
-                    style = MovioType.BodySmall,
-                    color = MovioColors.Success,
-                )
-            }
-            IconButton(onClick = onRefresh) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MovioColors.SurfaceChip),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    imageVector = RefreshIcon,
-                    contentDescription = "Segarkan daftar provider",
+                    imageVector = LayersIcon,
+                    contentDescription = null,
+                    tint = MovioColors.TextPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RepositoryRow(repo: RepositoryRecord, onDelete: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MovioRadius.Card))
-            .background(MovioColors.Surface)
-            .padding(MovioSpacing.Lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = repo.name,
-                style = MovioType.Body,
-                color = MovioColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-            Text(
-                text = repo.url.removePrefix("https://").removePrefix("http://").substringBefore('/'),
-                style = MovioType.Caption,
-                color = MovioColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            repo.lastResult?.let { result ->
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = result,
-                    style = MovioType.Caption,
-                    color = MovioColors.TextSecondary,
-                    maxLines = 2,
+                    text = title,
+                    style = MovioType.Headline,
+                    color = MovioColors.TextPrimary,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-        if (repo.kind != "seed") {
-            TextButton(onClick = onDelete) {
-                Text(text = "Hapus", color = MovioColors.Danger)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProviderRow(
-    row: ProviderRowUi,
-    onClick: () -> Unit,
-    onAuthInfo: () -> Unit,
-) {
-    val record = row.record
-    val palettes = remember { PosterMachine.genrePalettes.values.toList() }
-    val palette = palettes[(PosterMachine.fnv1a(record.name) % palettes.size).toInt()]
-    val avatarBg = remember(palette) { Color(android.graphics.Color.parseColor(palette.first)) }
-    val tint = PosterMachine.lighten(palette.first, 0.30)
-    val badgeText = when {
-        !record.enabled -> "Nonaktif"
-        row.registered -> "Compatible"
-        else -> "Belum Termuat"
-    }
-    val badgeColor = when {
-        !record.enabled -> MovioColors.TextDisabled
-        row.registered -> MovioColors.Success
-        else -> MovioColors.Warning
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MovioRadius.Card))
-            .background(MovioColors.Surface)
-            .clickable(onClick = onClick)
-            .padding(MovioSpacing.Lg),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(avatarBg),
-                contentAlignment = Alignment.Center,
-            ) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = record.name.trim().firstOrNull()?.uppercase() ?: "?",
-                    style = MovioType.Title,
-                    color = Color(tint.r, tint.g, tint.b),
-                )
-            }
-            Spacer(modifier = Modifier.width(MovioSpacing.Md))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = record.name,
-                        style = MovioType.Body,
-                        color = if (record.enabled) MovioColors.TextPrimary else MovioColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(MovioRadius.Chip))
-                            .background(MovioColors.SurfaceRaised)
-                            .padding(horizontal = MovioSpacing.Sm, vertical = 2.dp),
-                    ) {
-                        Text(text = "CloudStream", style = MovioType.Caption, color = MovioColors.TextSecondary)
-                    }
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(onClick = onAuthInfo),
-                ) {
-                    Icon(
-                        imageVector = if (record.authorization == "verified") CheckCircleIcon else AlertIcon,
-                        contentDescription = "Info otorisasi",
-                        tint = authorizationColor(record.authorization),
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(MovioSpacing.Xs))
-                    Text(
-                        text = ProviderLabels.authorizationLabel(record.authorization),
-                        style = MovioType.Caption,
-                        color = authorizationColor(record.authorization),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                val meta = buildList {
-                    record.access?.let { add("Akses " + ProviderLabels.accessLabel(it)) }
-                    add("Bukti: " + ProviderLabels.proofStageLabel(record.proofStage))
-                    if (record.version > 0) add("v${record.version}")
-                }
-                Text(
-                    text = meta.joinToString(" · "),
-                    style = MovioType.Caption,
+                    text = subtitle,
+                    style = MovioType.CardState,
                     color = MovioColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                row.update?.let { candidate ->
-                    Spacer(modifier = Modifier.height(MovioSpacing.Xs))
-                    Text(
-                        text = "Versi baru tersedia: v${candidate.newVersion}",
-                        style = MovioType.Caption,
-                        color = MovioColors.Info,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(MovioRadius.Chip))
+                    .background(MovioColors.SurfaceChip)
+                    .border(1.dp, MovioColors.Line, RoundedCornerShape(MovioRadius.Chip))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = "$activeCount/${rows.size}",
+                    style = MovioType.Caption,
+                    color = MovioColors.TextValue,
+                )
+            }
+            if (onDeleteRepo != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDeleteRepo),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = TrashIcon,
+                        contentDescription = "Hapus repository",
+                        tint = MovioColors.TextMuted,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(MovioSpacing.Sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (badgeText == "Compatible") CheckCircleIcon else AlertIcon,
-                    contentDescription = null,
-                    tint = badgeColor,
-                    modifier = Modifier.size(14.dp),
+        }
+
+        if (expanded) {
+            for (row in rows) {
+                HorizontalDivider(color = Color(0xFF1B1B22))
+                ProviderSwitchRow(
+                    row = row,
+                    onToggle = { onToggleProvider(row.record, it) },
+                    onClick = { onClickProvider(row.record) },
+                    onRetry = onRetryRestore,
                 )
-                Spacer(modifier = Modifier.width(MovioSpacing.Xs))
-                Text(text = badgeText, style = MovioType.Caption, color = badgeColor)
             }
+        }
+    }
+}
+
+@Composable
+private fun ProviderSwitchRow(
+    row: ProviderRowUi,
+    onToggle: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val record = row.record
+    val failedToRegister = record.enabled && !row.registered
+    val stateSentence = when {
+        failedToRegister -> "Belum termuat di runtime — ketuk Coba Lagi"
+        row.update != null -> "Pembaruan v${row.update.newVersion} tersedia"
+        !record.enabled -> "Dinonaktifkan oleh pengguna"
+        else -> "Aktif dan siap melayani katalog"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = record.name,
+                    style = MovioType.CardTitle,
+                    color = if (record.enabled) MovioColors.TextPrimary else MovioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (record.version > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MovioColors.SurfaceChip)
+                            .border(1.dp, MovioColors.Line, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "v${record.version}",
+                            style = MovioType.BadgeLabel,
+                            color = MovioColors.TextValue,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = stateSentence,
+                style = MovioType.CardState,
+                color = if (failedToRegister) MovioColors.Warning else MovioColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        if (failedToRegister) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(MovioRadius.Chip))
+                    .background(MovioColors.LineStrong)
+                    .border(1.dp, Color(0xFF34343F), RoundedCornerShape(MovioRadius.Chip))
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = "Coba Lagi",
+                    style = MovioType.Label,
+                    color = MovioColors.TextPrimary,
+                )
+            }
+        } else {
+            SapuanSwitch(
+                checked = record.enabled,
+                onCheckedChange = onToggle,
+            )
         }
     }
 }

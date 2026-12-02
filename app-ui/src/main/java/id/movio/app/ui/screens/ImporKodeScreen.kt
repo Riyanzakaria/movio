@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -29,7 +29,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +47,8 @@ import id.movio.app.data.ImportCodeLaunchStore
 import id.movio.app.ui.components.AlertIcon
 import id.movio.app.ui.components.CheckCircleIcon
 import id.movio.app.ui.components.MovioMark
+import id.movio.app.ui.components.SapuanDialog
+import id.movio.app.ui.components.SubPageHeader
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -173,11 +174,17 @@ fun ImporKodeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(MovioSpacing.ScreenPadding),
+            .background(MovioColors.Bg)
+            .navigationBarsPadding(),
     ) {
-        IdentityHeader(title = "Impor Kode", onBack = onBack)
-        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        SubPageHeader(title = "Impor Kode", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MovioSpacing.ScreenPadding, vertical = 8.dp),
+        ) {
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
             text = "Pulihkan profil dan kontak dari kode cadangan perangkat lain.",
             style = MovioType.Body,
@@ -425,38 +432,21 @@ fun ImporKodeScreen(
                 Text(text = "Lihat Profil", style = MovioType.Label)
             }
         }
+        }
     }
 
     if (showOverwriteConfirm) {
         val codeName = ready?.payload?.profileName ?: ""
-        AlertDialog(
+        SapuanDialog(
             onDismissRequest = { showOverwriteConfirm = false },
-            containerColor = MovioColors.Surface,
-            title = {
-                Text(text = "Timpa profil ini?", style = MovioType.Headline, color = MovioColors.TextPrimary)
-            },
-            text = {
-                Text(
-                    text = "Nama profilmu sekarang “$currentName” akan diganti menjadi " +
-                        "“$codeName”. Kontak akan digabungkan.",
-                    style = MovioType.Body,
-                    color = MovioColors.TextPrimary,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showOverwriteConfirm = false
-                        applyImport()
-                    },
-                ) {
-                    Text(text = "Timpa", style = MovioType.Label, color = MovioColors.Danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showOverwriteConfirm = false }) {
-                    Text(text = "Batal", style = MovioType.Label, color = MovioColors.TextSecondary)
-                }
+            title = "Timpa profil ini?",
+            bodyText = "Nama profilmu sekarang “$currentName” akan diganti menjadi " +
+                "“$codeName”. Kontak akan digabungkan.",
+            confirmLabel = "Timpa",
+            isDestructive = true,
+            onConfirm = {
+                showOverwriteConfirm = false
+                applyImport()
             },
         )
     }

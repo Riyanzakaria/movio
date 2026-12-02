@@ -1,6 +1,7 @@
 package id.movio.app.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,14 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import id.movio.app.data.IncidentLog
-import id.movio.app.ui.components.ChevronLeftIcon
 import id.movio.app.ui.components.EmptyState
+import id.movio.app.ui.components.SapuanDialog
+import id.movio.app.ui.components.SubPageHeader
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioSpacing
 import id.movio.app.ui.theme.MovioTouch
@@ -52,20 +51,13 @@ fun LogInsidenScreen(onBack: () -> Unit) {
     var entries by remember { mutableStateOf(IncidentLog.readAll(context)) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = MovioSpacing.ScreenPadding, vertical = MovioSpacing.Sm),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = ChevronLeftIcon,
-                    contentDescription = "Kembali",
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(text = "Log insiden", style = MovioType.Title, color = MovioColors.TextPrimary)
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MovioColors.Bg)
+            .navigationBarsPadding(),
+    ) {
+        SubPageHeader(title = "Log Insiden", onBack = onBack)
 
         if (entries.isEmpty()) {
             EmptyState(
@@ -97,7 +89,7 @@ fun LogInsidenScreen(onBack: () -> Unit) {
                     Text(text = "Bagikan", style = MovioType.Label, color = MovioColors.Accent)
                 }
                 TextButton(onClick = { confirmClear = true }) {
-                    Text(text = "Hapus semua", style = MovioType.Label, color = MovioColors.Danger)
+                    Text(text = "Hapus semua", style = MovioType.Label, color = MovioColors.Destructive)
                 }
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -110,28 +102,16 @@ fun LogInsidenScreen(onBack: () -> Unit) {
     }
 
     if (confirmClear) {
-        AlertDialog(
+        SapuanDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(text = "Hapus semua catatan insiden?") },
-            text = {
-                Text(
-                    text = "Seluruh log insiden di perangkat ini dihapus dan tidak bisa dikembalikan. Kejadian baru sesudah ini tetap dicatat seperti biasa.",
-                    style = MovioType.Body,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    IncidentLog.clear(context)
-                    entries = emptyList()
-                    confirmClear = false
-                }) {
-                    Text(text = "Hapus", color = MovioColors.Danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(text = "Batal")
-                }
+            title = "Hapus semua catatan insiden?",
+            bodyText = "Seluruh log insiden di perangkat ini dihapus dan tidak bisa dikembalikan. Kejadian baru sesudah ini tetap dicatat seperti biasa.",
+            confirmLabel = "Hapus",
+            isDestructive = true,
+            onConfirm = {
+                IncidentLog.clear(context)
+                entries = emptyList()
+                confirmClear = false
             },
         )
     }

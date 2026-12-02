@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -98,11 +100,17 @@ fun KodeCadanganScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(MovioSpacing.ScreenPadding),
+            .background(MovioColors.Bg)
+            .navigationBarsPadding(),
     ) {
         IdentityHeader(title = "Kode Cadangan", onBack = onBack)
-        Spacer(modifier = Modifier.height(MovioSpacing.Lg))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MovioSpacing.ScreenPadding, vertical = 8.dp),
+        ) {
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
         Text(
             text = "Satu kode berisi profil dan kontak Teman Room-mu. Simpan kode ini untuk pindah HP.",
             style = MovioType.Body,
@@ -223,6 +231,7 @@ fun KodeCadanganScreen(
                     color = MovioColors.Accent,
                 )
             }
+        }
         }
     }
 }
