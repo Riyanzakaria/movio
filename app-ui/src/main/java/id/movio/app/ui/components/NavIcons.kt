@@ -107,48 +107,51 @@ val BookmarkFilledIcon: ImageVector = iconBuilder("MovioBookmarkFilled").apply {
     }
 }.build()
 
+/** Tiga atap-M bertumpuk sesuai ikon Provider pada pil navigasi Movio. */
 val LayersIcon: ImageVector = iconBuilder("MovioLayers").apply {
     path(fill = SolidInk) {
-        moveTo(12f, 2.8f)
-        lineTo(21.2f, 7.8f)
-        lineTo(12f, 12.8f)
-        lineTo(2.8f, 7.8f)
+        moveTo(12f, 1.8f)
+        lineTo(21.8f, 7.2f)
+        lineTo(19.7f, 9.4f)
+        lineTo(12f, 6.1f)
+        lineTo(4.3f, 9.4f)
+        lineTo(2.2f, 7.2f)
         close()
     }
-    path(
-        fill = null,
-        stroke = SolidInk,
-        strokeLineWidth = 2.8f,
-        strokeLineCap = StrokeCap.Square,
-        strokeLineJoin = StrokeJoin.Miter,
-    ) {
-        moveTo(3.5f, 13.4f)
-        lineTo(12f, 17.8f)
-        lineTo(20.5f, 13.4f)
-        moveTo(3.5f, 17.2f)
-        lineTo(12f, 21.6f)
-        lineTo(20.5f, 17.2f)
+    path(fill = SolidInk) {
+        moveTo(12f, 8.3f)
+        lineTo(21.8f, 13.7f)
+        lineTo(19.7f, 15.9f)
+        lineTo(12f, 12.6f)
+        lineTo(4.3f, 15.9f)
+        lineTo(2.2f, 13.7f)
+        close()
+    }
+    path(fill = SolidInk) {
+        moveTo(12f, 14.8f)
+        lineTo(21.8f, 20.2f)
+        lineTo(19.7f, 22.4f)
+        lineTo(12f, 19.1f)
+        lineTo(4.3f, 22.4f)
+        lineTo(2.2f, 20.2f)
+        close()
     }
 }.build()
 
-/** Roda gigi 6-gigi kustom sesuai spesimen header Movio (grid 24×24, stroke tegas). */
+/** Roda gigi 6-gigi kustom simetris sesuai spesimen header Movio (grid 24×24, stroke tegas). */
 val SettingsIcon: ImageVector = iconBuilder("MovioSettings").apply {
     path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
-        // Bodi luar segi-6 + lingkaran cincin tengah berlubang dengan 6 gigi miring tajam.
-        moveTo(10.2f, 2.2f); lineTo(13.8f, 2.2f); lineTo(14.5f, 5.1f)
-        lineTo(16.6f, 6.0f); lineTo(19.1f, 4.4f); lineTo(21.6f, 6.9f)
-        lineTo(20.0f, 9.4f); lineTo(20.9f, 11.5f); lineTo(22.2f, 12.2f)
-        lineTo(22.2f, 15.8f); lineTo(19.3f, 16.5f); lineTo(18.0f, 18.4f)
-        lineTo(19.6f, 20.9f); lineTo(16.8f, 22.2f); lineTo(14.2f, 20.2f)
-        lineTo(12.0f, 20.6f); lineTo(9.8f, 20.2f); lineTo(7.2f, 22.2f)
-        lineTo(4.4f, 20.9f); lineTo(6.0f, 18.4f); lineTo(4.7f, 16.5f)
-        lineTo(1.8f, 15.8f); lineTo(1.8f, 12.2f); lineTo(3.1f, 11.5f)
-        lineTo(4.0f, 9.4f); lineTo(2.4f, 6.9f); lineTo(4.9f, 4.4f)
-        lineTo(7.4f, 6.0f); lineTo(9.5f, 5.1f); close()
-        // Lubang cincin tengah (EvenOdd cutout).
-        moveTo(12f, 8.2f)
-        arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 15.8f)
-        arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 8.2f)
+        moveTo(9.4f, 4.86f); lineTo(9.68f, 1.96f); lineTo(14.32f, 1.96f); lineTo(14.6f, 4.86f)
+        lineTo(16.89f, 6.18f); lineTo(19.53f, 4.98f); lineTo(21.85f, 8.99f); lineTo(19.48f, 10.68f)
+        lineTo(19.48f, 13.32f); lineTo(21.85f, 15.01f); lineTo(19.53f, 19.02f); lineTo(16.89f, 17.82f)
+        lineTo(14.6f, 19.14f); lineTo(14.32f, 22.04f); lineTo(9.68f, 22.04f); lineTo(9.4f, 19.14f)
+        lineTo(7.11f, 17.82f); lineTo(4.47f, 19.02f); lineTo(2.15f, 15.01f); lineTo(4.52f, 13.32f)
+        lineTo(4.52f, 10.68f); lineTo(2.15f, 8.99f); lineTo(4.47f, 4.98f); lineTo(7.11f, 6.18f)
+        close()
+        // Lubang cincin tengah simetris r = 3.1 (EvenOdd cutout).
+        moveTo(12f, 8.9f)
+        arcTo(3.1f, 3.1f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 15.1f)
+        arcTo(3.1f, 3.1f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 8.9f)
         close()
     }
 }.build()
@@ -496,5 +499,41 @@ val ArrowUpRightIcon: ImageVector = iconBuilder("MovioArrowUpRight").apply {
     ) {
         moveTo(6.5f, 17.5f); lineTo(17.5f, 6.5f)
         moveTo(8.5f, 6.5f); lineTo(17.5f, 6.5f); lineTo(17.5f, 15.5f)
+    }
+}.build()
+
+val QualityIcon: ImageVector = iconBuilder("MovioQuality").apply {
+    path(fill = SolidInk, pathFillType = PathFillType.EvenOdd) {
+        moveTo(2.4f, 4.8f); lineTo(21.6f, 4.8f); lineTo(21.6f, 19.2f); lineTo(2.4f, 19.2f); close()
+        moveTo(4.8f, 7.2f); lineTo(19.2f, 7.2f); lineTo(19.2f, 16.8f); lineTo(4.8f, 16.8f); close()
+    }
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.6f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(7.6f, 9.2f); lineTo(7.6f, 14.8f)
+        moveTo(10.8f, 9.2f); lineTo(10.8f, 14.8f)
+        moveTo(7.6f, 12.0f); lineTo(10.8f, 12.0f)
+        moveTo(14.0f, 9.2f); lineTo(16.4f, 12.0f); lineTo(14.0f, 14.8f)
+    }
+}.build()
+
+val SpeedIcon: ImageVector = iconBuilder("MovioSpeed").apply {
+    path(
+        fill = null,
+        stroke = SolidInk,
+        strokeLineWidth = 2.8f,
+        strokeLineCap = StrokeCap.Square,
+        strokeLineJoin = StrokeJoin.Miter,
+    ) {
+        moveTo(3.6f, 16.4f)
+        arcTo(8.8f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20.4f, 16.4f)
+        moveTo(12f, 15.8f); lineTo(16.8f, 10.2f)
+    }
+    path(fill = SolidInk) {
+        moveTo(10.4f, 14.4f); lineTo(13.6f, 14.4f); lineTo(13.6f, 17.6f); lineTo(10.4f, 17.6f); close()
     }
 }.build()

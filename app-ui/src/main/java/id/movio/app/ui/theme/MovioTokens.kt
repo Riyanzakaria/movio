@@ -38,19 +38,19 @@ object MovioColors {
     val TextDisabled = Color(0xFF5C5C66)
 
     val Destructive = Color(0xFF9E3D34)
-    val Success = Color(0xFF34C759)
-    val Warning = Color(0xFFD99A4E)
-    val Danger = Color(0xFF9E3D34)
+    val Success = Color(0xFFDCDCE2)
+    val Warning = Color(0xFFA9A9B4)
+    val Danger = Color(0xFFDCDCE2)
     val Info = Color(0xFF9A9AA6)
 
     val Scrim = Color(0xB3000000)
     val Top10Stroke = Color(0xFF43434F)
 
-    // Penanda status verifikasi provider: tetap netral & terbaca.
-    val Verified = Color(0xFF34C759)
+    // Penanda status verifikasi provider: netral DS v1.4 tanpa aksen warna bersaing.
+    val Verified = Color(0xFFF4F4F6)
     val Declared = Color(0xFFA9A9B4)
-    val Unknown = Color(0xFFD99A4E)
-    val Restricted = Color(0xFFD99A4E)
+    val Unknown = Color(0xFF9A9AA6)
+    val Restricted = Color(0xFFDCDCE2)
     val PublicRepository = Color(0xFFA9A9B4)
 
     object Authorization {

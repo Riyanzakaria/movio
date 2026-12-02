@@ -56,10 +56,10 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.GroupedTitle
 import id.movio.domain.HomeBadge
 import id.movio.domain.HomeCardItem
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.PosterMachine
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -370,7 +370,7 @@ fun LandscapeEpisodeCard(
             text = card.cleanTitle,
             style = MovioType.CardTitle,
             color = MovioColors.TextPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -473,7 +473,9 @@ fun TitleCard(
     rightBadge: String? = null,
     rightIsWhiteSub: Boolean = false,
 ) {
-    val cleaned = remember(item.name) { TitleNameCleaner.clean(item.name) }
+    val parsed = remember(item.name, item.providerLang) {
+        HomeTitleNormalizer.parse(item.name, item.providerLang)
+    }
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -487,7 +489,7 @@ fun TitleCard(
                 .border(0.5.dp, MovioColors.Line, RoundedCornerShape(MovioRadius.Poster)),
         ) {
             PosterImage(
-                title = cleaned.name,
+                title = parsed.cleanTitle,
                 posterUrl = item.posterUrl,
                 year = item.year,
                 forceCrop = true,
@@ -496,15 +498,19 @@ fun TitleCard(
             )
             PosterCoverBadges(
                 badge = HomeBadge(
-                    leftLabel = leftBadge,
-                    rightLabel = rightBadge,
-                    rightIsWhiteSub = rightIsWhiteSub,
+                    leftLabel = leftBadge ?: parsed.episodeBadge,
+                    rightLabel = rightBadge ?: when {
+                        parsed.isDub -> "DUB"
+                        parsed.isSub -> "SUB"
+                        else -> null
+                    },
+                    rightIsWhiteSub = if (rightBadge != null) rightIsWhiteSub else parsed.isSub && !parsed.isDub,
                 ),
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = cleaned.name,
+            text = parsed.cleanTitle,
             style = MovioType.CardTitle,
             color = MovioColors.TextPrimary,
             maxLines = 2,
@@ -517,7 +523,18 @@ fun TitleCard(
 @Composable
 fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val item = group.primary
-    val cleaned = remember(item.name) { TitleNameCleaner.clean(item.name) }
+    val parsed = remember(item.name, item.providerLang) {
+        HomeTitleNormalizer.parse(item.name, item.providerLang)
+    }
+    val badge = HomeBadge(
+        leftLabel = parsed.episodeBadge,
+        rightLabel = when {
+            parsed.isDub -> "DUB"
+            parsed.isSub -> "SUB"
+            else -> null
+        },
+        rightIsWhiteSub = parsed.isSub && !parsed.isDub,
+    )
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -531,17 +548,18 @@ fun GroupedTitleCard(group: GroupedTitle, onClick: () -> Unit, modifier: Modifie
                 .border(0.5.dp, MovioColors.Line, RoundedCornerShape(MovioRadius.Poster)),
         ) {
             PosterImage(
-                title = cleaned.name,
+                title = parsed.cleanTitle,
                 posterUrl = item.posterUrl,
                 year = item.year,
                 forceCrop = true,
                 cornerRadius = MovioRadius.Poster,
                 modifier = Modifier.fillMaxSize(),
             )
+            PosterCoverBadges(badge = badge)
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = cleaned.name,
+            text = parsed.cleanTitle,
             style = MovioType.CardTitle,
             color = MovioColors.TextPrimary,
             maxLines = 2,

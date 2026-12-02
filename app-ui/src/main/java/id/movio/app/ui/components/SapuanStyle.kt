@@ -94,7 +94,7 @@ fun MovioTabHeader(
                 imageVector = SettingsIcon,
                 contentDescription = "Pengaturan",
                 tint = MovioColors.TextPrimary,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(32.dp),
             )
         }
     }
@@ -472,9 +472,9 @@ fun SapuanSheet(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .size(width = 36.dp, height = 4.dp)
+                        .size(width = 40.dp, height = 4.5.dp)
                         .clip(RoundedCornerShape(MovioRadius.Chip))
-                        .background(MovioColors.LineSheet),
+                        .background(Color(0xFF3A3A44)),
                 )
                 if (!title.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(14.dp))
