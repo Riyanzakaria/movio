@@ -24,6 +24,7 @@ object PlayerRequestFactory {
         siblings: List<SourceTitle>,
         posterUrl: String?,
         detailUrl: String,
+        backdropUrl: String? = null,
     ): PlayerRequest {
         val epIndex = detail.episodes.indexOfFirst { it.data == data }
         val cleanedName = id.movio.domain.HomeTitleNormalizer.parse(detail.name).cleanTitle
@@ -59,6 +60,7 @@ object PlayerRequestFactory {
             episodeIndex = epIndex,
             siblings = siblings,
             posterUrl = posterUrl,
+            backdropUrl = backdropUrl,
             detailUrl = detailUrl,
         )
     }

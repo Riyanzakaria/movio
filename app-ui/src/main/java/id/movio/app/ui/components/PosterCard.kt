@@ -94,6 +94,7 @@ fun PosterImage(
     contentScale: ContentScale = ContentScale.Crop,
     localFilePath: String? = null,
     cornerRadius: androidx.compose.ui.unit.Dp = MovioRadius.Poster,
+    onImageDimensions: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     var attempt by remember(posterUrl, localFilePath) { mutableIntStateOf(0) }
     var gaveUp by remember(posterUrl, localFilePath) { mutableStateOf(false) }
@@ -144,7 +145,10 @@ fun PosterImage(
             val painterState by painter.state.collectAsState()
 
             LaunchedEffect(painterState) {
-                if (painterState is AsyncImagePainter.State.Error && modelData is String) {
+                if (painterState is AsyncImagePainter.State.Success) {
+                    val img = (painterState as AsyncImagePainter.State.Success).result.image
+                    onImageDimensions?.invoke(img.width, img.height)
+                } else if (painterState is AsyncImagePainter.State.Error && modelData is String) {
                     if (attempt < MAX_RETRY_ATTEMPTS) {
                         delay(RETRY_DELAY_MS * (attempt + 1))
                         attempt += 1

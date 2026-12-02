@@ -170,11 +170,34 @@ fun BerandaScreen(
             TabStateStore.homeLoadedAtMs = SystemClock.elapsedRealtime()
             TabStateStore.homeAdultAtLoad = filter.showAdult
 
-            // Pengayaan TMDB di latar (tanpa menghambat tampilan Beranda pertama).
+            // Pengayaan TMDB di latar: prioritaskan kandidat Hero lebih dulu agar hero segera
+            // mendapat backdrop full-bleed, lalu lanjutkan batch katalog untuk genre & mozaik.
             val allSourceItems = outcome.rails.flatMap { it.items }
             if (TmdbRepository.isAvailable() && allSourceItems.isNotEmpty()) {
+                val initialHeroItems = HomeAssembler.assemble(
+                    rails = outcome.rails,
+                    filter = filter,
+                    chipSelection = selectedChip,
+                    activeGenre = activeGenre,
+                    heroLimit = 3,
+                ).heroSlides.map { it.card.primary }
+                val orderedCatalog = (initialHeroItems + allSourceItems)
                 scope.launch(Dispatchers.IO) {
-                    val refreshedHints = TmdbRepository.enrichCatalogBatch(context, allSourceItems)
+                    if (initialHeroItems.isNotEmpty()) {
+                        val heroHints = TmdbRepository.enrichCatalogBatch(
+                            context = context,
+                            items = initialHeroItems,
+                            limit = 12,
+                        )
+                        withContext(Dispatchers.Main) {
+                            tmdbHints = heroHints
+                        }
+                    }
+                    val refreshedHints = TmdbRepository.enrichCatalogBatch(
+                        context = context,
+                        items = orderedCatalog,
+                        limit = 48,
+                    )
                     withContext(Dispatchers.Main) {
                         tmdbHints = refreshedHints
                     }

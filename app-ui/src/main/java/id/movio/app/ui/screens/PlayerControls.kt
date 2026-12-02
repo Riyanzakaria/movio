@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,13 +40,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -518,10 +520,22 @@ private const val UNLOCK_HOLD_MS = 600L
  * tepat di atas gembok dengan latar scrim — bukan di tengah bawah,
  * karena zona itu milik teks subtitle dan petunjuknya tertutup.
  */
+private const val LOCK_FADE_TIMEOUT_MS = 3_000L
+
 @Composable
 private fun LockedOverlay(onUnlock: () -> Unit) {
     var holding by remember { mutableStateOf(false) }
+    var hintVisible by remember { mutableStateOf(true) }
+    var revealTick by remember { mutableIntStateOf(0) }
     val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(hintVisible, holding, revealTick) {
+        if (hintVisible && !holding) {
+            delay(LOCK_FADE_TIMEOUT_MS)
+            hintVisible = false
+        }
+    }
+
     LaunchedEffect(holding) {
         if (holding) {
             progress.snapTo(0f)
@@ -533,11 +547,28 @@ private fun LockedOverlay(onUnlock: () -> Unit) {
             progress.snapTo(0f)
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
+
+    val overlayAlpha by animateFloatAsState(
+        targetValue = if (hintVisible || holding) 1f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "lock_overlay_alpha",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    hintVisible = true
+                    revealTick += 1
+                }
+            },
+    ) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(MovioSpacing.Lg),
+                .padding(MovioSpacing.Lg)
+                .alpha(overlayAlpha),
             horizontalAlignment = Alignment.End,
         ) {
             Text(
@@ -560,6 +591,7 @@ private fun LockedOverlay(onUnlock: () -> Unit) {
                             while (true) {
                                 awaitFirstDown(requireUnconsumed = false)
                                 holding = true
+                                hintVisible = true
                                 val released = withTimeoutOrNull(UNLOCK_HOLD_MS) {
                                     var up = false
                                     while (!up) {
@@ -569,6 +601,8 @@ private fun LockedOverlay(onUnlock: () -> Unit) {
                                     true
                                 }
                                 holding = false
+                                hintVisible = true
+                                revealTick += 1
                                 if (released == null) onUnlock()
                             }
                         }

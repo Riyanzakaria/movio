@@ -77,6 +77,7 @@ import id.movio.app.data.LibraryRepository
 import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.SapuanLogic
 import id.movio.app.data.SubtitleProbe
+import id.movio.app.data.TabStateStore
 import id.movio.app.data.TmdbRepository
 import id.movio.app.data.UserFacingError
 import id.movio.app.player.DetailLaunchStore
@@ -100,6 +101,7 @@ import id.movio.app.ui.components.SapuanPrimaryButton
 import id.movio.app.ui.components.SapuanSecondaryButton
 import id.movio.app.ui.components.SapuanSheet
 import id.movio.app.ui.components.ShareIcon
+import id.movio.app.ui.components.SmartBackdropImage
 import id.movio.app.ui.components.StarIcon
 import id.movio.app.ui.components.kindLabel
 import id.movio.app.ui.components.languageLabel
@@ -214,7 +216,8 @@ fun DetailScreen(
                 ?: repo.providersInfo().firstOrNull { it.id == source.first }?.name
                 ?: source.first
 
-            val titleKeyForGenres = TitleGrouper.keyFor(detail.name, detail.kind, detail.year)
+            val cleanTitleForKey = HomeTitleNormalizer.parse(detail.name).cleanTitle
+            val titleKeyForGenres = TitleGrouper.keyFor(cleanTitleForKey, detail.kind, detail.year)
             if (detail.genres.isNotEmpty()) {
                 launch(Dispatchers.IO) {
                     TmdbRepository.recordLearnedGenres(context, titleKeyForGenres, detail.genres)
@@ -223,15 +226,25 @@ fun DetailScreen(
             val firstEpSeason = detail.episodes.firstOrNull()?.let { ep ->
                 TmdbSeasonExtractor.seasonNumber(detail.name, ep)
             } ?: 1
+            val refSeasons = TmdbSeasonExtractor.referencedSeasons(detail.name, detail.episodes)
+            val maxEpNumber = detail.episodes.mapIndexed { idx, ep ->
+                EpisodeNormalizer.display(detail.name, ep, idx + 1).number ?: (idx + 1)
+            }.maxOrNull() ?: 0
             if (TmdbRepository.isAvailable()) {
                 launch {
-                    tmdbData = TmdbRepository.enrichDetail(
+                    val enriched = TmdbRepository.enrichDetail(
                         context = context,
                         title = detail.name,
                         year = detail.year,
                         kind = detail.kind,
                         preferredSeason = firstEpSeason,
+                        preferredSeasons = refSeasons,
+                        maxEpisodeNumber = maxEpNumber,
                     )
+                    tmdbData = enriched
+                    if (enriched != null) {
+                        TabStateStore.homeTmdbHintsState.value = TmdbRepository.cachedCatalogHints(context)
+                    }
                 }
             }
 
@@ -280,7 +293,9 @@ fun DetailScreen(
                     item {
                         DetailStageBackdrop(
                             title = cleanedTitle,
-                            backdropUrl = posterUrl,
+                            backdropUrl = null,
+                            fallbackPosterUrl = posterUrl,
+                            isKnownLandscape = false,
                             year = launchSnapshot?.year,
                             genres = emptyList(),
                             canPlay = false,
@@ -355,7 +370,11 @@ fun DetailScreen(
             val seriesKey = TitleGrouper.seriesKeyFor(detail.name, detail.kind)
             val cleanedName = HomeTitleNormalizer.parse(detail.name).cleanTitle
             val resolvedPoster = posterUrl ?: detail.posterUrl ?: tmdbData?.posterUrl
-            val resolvedBackdrop = tmdbData?.backdropUrl ?: detail.backgroundPosterUrl ?: resolvedPoster
+            val tmdbBackdrop = tmdbData?.backdropUrl
+            val providerBackdrop = detail.backgroundPosterUrl?.takeIf {
+                it.isNotBlank() && it != resolvedPoster
+            }
+            val resolvedBackdrop = tmdbBackdrop ?: providerBackdrop
 
             LaunchedEffect(titleKey, libVersion) {
                 loadLibraryState(titleKey, seriesKey, detail.kind)
@@ -428,6 +447,7 @@ fun DetailScreen(
                         siblings = s.siblings,
                         posterUrl = resolvedPoster,
                         detailUrl = source.second,
+                        backdropUrl = resolvedBackdrop,
                     ),
                 )
             }
@@ -520,6 +540,8 @@ fun DetailScreen(
                         DetailStageBackdrop(
                             title = cleanedName,
                             backdropUrl = resolvedBackdrop,
+                            fallbackPosterUrl = resolvedPoster,
+                            isKnownLandscape = tmdbBackdrop != null,
                             year = resolvedYear,
                             genres = mergedGenres,
                             canPlay = playData != null,
@@ -974,6 +996,8 @@ fun DetailScreen(
 private fun DetailStageBackdrop(
     title: String,
     backdropUrl: String?,
+    fallbackPosterUrl: String?,
+    isKnownLandscape: Boolean,
     year: Int?,
     genres: List<String>,
     canPlay: Boolean,
@@ -994,14 +1018,13 @@ private fun DetailStageBackdrop(
             .height(targetStageHeight)
             .background(MovioColors.Bg),
     ) {
-        PosterImage(
+        SmartBackdropImage(
             title = title,
-            posterUrl = backdropUrl,
+            backdropUrl = backdropUrl,
+            fallbackPosterUrl = fallbackPosterUrl,
             year = year,
-            showMachineText = false,
-            forceCrop = true,
-            contentScale = ContentScale.Crop,
-            cornerRadius = 0.dp,
+            isKnownLandscape = isKnownLandscape,
+            blurRadius = 26.dp,
             modifier = Modifier.fillMaxSize(),
         )
         Box(

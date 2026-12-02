@@ -28,7 +28,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -51,11 +56,57 @@ import id.movio.app.ui.theme.MovioType
 import id.movio.domain.HomeChipSelection
 import id.movio.domain.HomeHeroSlide
 
+private const val MIN_SHARP_BACKDROP_WIDTH_PX = 640
+
+/**
+ * Penampil latar besar bersama untuk Hero Beranda, Backdrop Detail, dan latar Pemutar:
+ * menampilkan gambar tajam full-bleed hanya jika merupakan backdrop lanskap beresolusi layak;
+ * gambar potret atau beresolusi kecil otomatis mendapat perlakuan blur-fill agar tidak pecah.
+ */
+@Composable
+fun SmartBackdropImage(
+    title: String,
+    backdropUrl: String?,
+    fallbackPosterUrl: String?,
+    year: Int?,
+    isKnownLandscape: Boolean,
+    modifier: Modifier = Modifier,
+    blurRadius: Dp = 28.dp,
+    onResolvedSharpFullBleed: ((Boolean) -> Unit)? = null,
+) {
+    val displayUrl = backdropUrl?.takeIf { it.isNotBlank() } ?: fallbackPosterUrl
+    var imageDims by remember(displayUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    val sharpFullBleed = when {
+        displayUrl.isNullOrBlank() -> false
+        imageDims != null -> {
+            val (w, h) = imageDims!!
+            w >= MIN_SHARP_BACKDROP_WIDTH_PX && w >= h
+        }
+        else -> isKnownLandscape && !backdropUrl.isNullOrBlank()
+    }
+
+    LaunchedEffect(sharpFullBleed) {
+        onResolvedSharpFullBleed?.invoke(sharpFullBleed)
+    }
+
+    PosterImage(
+        title = title,
+        posterUrl = displayUrl,
+        year = year,
+        showMachineText = false,
+        forceCrop = true,
+        contentScale = ContentScale.Crop,
+        cornerRadius = 0.dp,
+        onImageDimensions = { w, h -> imageDims = w to h },
+        modifier = if (sharpFullBleed) modifier else modifier.blur(blurRadius),
+    )
+}
+
 /**
  * Panggung atas Beranda (Referensi B):
- * Latar full-bleed blur-fill (atau backdrop TMDB HD) + header & chip bar di atasnya +
- * poster tengah tajam 178×267 + judul 36sp maks 2 baris di bawah poster (tidak pernah
- * menutup wajah poster) + meta "•" + CTA Putar/Simpan + titik halaman HANYA jika slide > 1.
+ * - Bila backdrop TMDB tersedia: tampil penuh tepi (full-bleed) tajam tanpa kartu poster tengah.
+ * - Bila backdrop belum/tidak ada: latar blur-fill dari poster + poster tengah tajam 178×267.
  * Geser hero murni oleh gestur pengguna (tanpa auto-scroll timer).
  */
 @Composable
@@ -79,25 +130,25 @@ fun HeroStage(
 
     val pagerState = rememberPagerState(pageCount = { slides.size })
     val activeSlide = slides.getOrElse(pagerState.currentPage) { slides.first() }
-    val backdropUrl = activeSlide.card.backdropUrl ?: activeSlide.card.primary.posterUrl
+    val activeTmdbBackdrop = activeSlide.card.backdropUrl?.takeIf { activeSlide.isTmdbBackdrop && it.isNotBlank() }
+    var activeSharpBackdrop by remember(activeSlide.card.titleKey, activeTmdbBackdrop) {
+        mutableStateOf(activeTmdbBackdrop != null)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(MovioColors.Bg),
     ) {
-        // Lapis latar belakang penuh tepi: blur dari poster (atau backdrop TMDB HD halus).
-        PosterImage(
+        SmartBackdropImage(
             title = activeSlide.card.cleanTitle,
-            posterUrl = backdropUrl,
+            backdropUrl = activeTmdbBackdrop,
+            fallbackPosterUrl = activeSlide.card.primary.posterUrl,
             year = activeSlide.card.primary.year,
-            showMachineText = false,
-            forceCrop = true,
-            contentScale = ContentScale.Crop,
-            cornerRadius = 0.dp,
-            modifier = Modifier
-                .matchParentSize()
-                .blur(if (activeSlide.isTmdbBackdrop) 18.dp else 30.dp),
+            isKnownLandscape = activeTmdbBackdrop != null,
+            blurRadius = 30.dp,
+            onResolvedSharpFullBleed = { activeSharpBackdrop = it },
+            modifier = Modifier.matchParentSize(),
         )
         Box(
             modifier = Modifier
@@ -132,6 +183,8 @@ fun HeroStage(
                 val slide = slides[pageIndex]
                 val card = slide.card
                 val saved = isSaved(card.titleKey)
+                val showFullBleedPage = slide.isTmdbBackdrop && !card.backdropUrl.isNullOrBlank() &&
+                    (pageIndex != pagerState.currentPage || activeSharpBackdrop)
                 val cardInteraction = remember { MutableInteractionSource() }
                 val playInteraction = remember { MutableInteractionSource() }
                 val saveInteraction = remember { MutableInteractionSource() }
@@ -142,31 +195,43 @@ fun HeroStage(
                         .padding(horizontal = 20.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 178.dp, height = 267.dp)
-                            .shadow(
-                                elevation = 24.dp,
-                                shape = RoundedCornerShape(MovioRadius.Card),
-                                ambientColor = Color.Black,
-                                spotColor = Color.Black,
+                    if (!showFullBleedPage) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 178.dp, height = 267.dp)
+                                .shadow(
+                                    elevation = 24.dp,
+                                    shape = RoundedCornerShape(MovioRadius.Card),
+                                    ambientColor = Color.Black,
+                                    spotColor = Color.Black,
+                                )
+                                .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(MovioRadius.Card))
+                                .movioPressScale(cardInteraction)
+                                .clickable(interactionSource = cardInteraction) { onOpenDetailSlide(slide) },
+                        ) {
+                            PosterImage(
+                                title = card.cleanTitle,
+                                posterUrl = card.primary.posterUrl,
+                                year = card.primary.year,
+                                showMachineText = true,
+                                forceCrop = true,
+                                cornerRadius = MovioRadius.Card,
+                                modifier = Modifier.fillMaxSize(),
                             )
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(MovioRadius.Card))
-                            .movioPressScale(cardInteraction)
-                            .clickable(interactionSource = cardInteraction) { onOpenDetailSlide(slide) },
-                    ) {
-                        PosterImage(
-                            title = card.cleanTitle,
-                            posterUrl = card.primary.posterUrl,
-                            year = card.primary.year,
-                            showMachineText = true,
-                            forceCrop = true,
-                            cornerRadius = MovioRadius.Card,
-                            modifier = Modifier.fillMaxSize(),
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+                    } else {
+                        // Ruang seni penuh tepi untuk backdrop TMDB agar tinggi hero tetap ±520dp dan judul duduk rapi di bawah.
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(228.dp)
+                                .clickable(interactionSource = cardInteraction, indication = null) {
+                                    onOpenDetailSlide(slide)
+                                },
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
 
                     Text(
                         text = card.cleanTitle,

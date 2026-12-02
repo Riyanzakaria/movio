@@ -56,6 +56,7 @@ import id.movio.app.data.ImportCodeLaunchStore
 import id.movio.app.data.LibraryDatabase
 import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.TabStateStore
+import id.movio.app.data.TmdbRepository
 import id.movio.app.player.DetailLaunchSnapshot
 import id.movio.app.player.DetailLaunchStore
 import id.movio.app.player.PlayerRequestFactory
@@ -174,6 +175,8 @@ fun MovioApp() {
                 val providerName = siblings.firstOrNull { it.providerId == item.providerId }?.providerName
                     ?: repo.providersInfo().firstOrNull { it.id == item.providerId }?.name
                     ?: item.providerId
+                val backdrop = detail.backgroundPosterUrl?.takeIf { it.isNotBlank() && it != item.posterUrl }
+                    ?: TmdbRepository.cachedBackdropFor(context, detail.name, detail.kind, detail.year)
                 PlayerSession.request = PlayerRequestFactory.build(
                     detail = detail,
                     providerId = item.providerId,
@@ -182,6 +185,7 @@ fun MovioApp() {
                     siblings = siblings,
                     posterUrl = item.posterUrl,
                     detailUrl = item.url,
+                    backdropUrl = backdrop,
                 )
                 PlayerSession.fixture = null
                 navController.navigate(ROUTE_PLAYER)
@@ -262,14 +266,18 @@ fun MovioApp() {
                 val providerName = siblings.firstOrNull { it.providerId == source.providerId }?.providerName
                     ?: repo.providersInfo().firstOrNull { it.id == source.providerId }?.name
                     ?: source.providerId
+                val chosenPoster = group.primary.posterUrl ?: row.posterUrl
+                val backdrop = detail.backgroundPosterUrl?.takeIf { it.isNotBlank() && it != chosenPoster }
+                    ?: TmdbRepository.cachedBackdropFor(context, detail.name, detail.kind, detail.year)
                 PlayerSession.request = PlayerRequestFactory.build(
                     detail = detail,
                     providerId = source.providerId,
                     providerName = providerName,
                     data = data,
                     siblings = siblings,
-                    posterUrl = group.primary.posterUrl ?: row.posterUrl,
+                    posterUrl = chosenPoster,
                     detailUrl = source.url,
+                    backdropUrl = backdrop,
                 )
                 PlayerSession.fixture = null
                 navController.navigate(ROUTE_PLAYER)

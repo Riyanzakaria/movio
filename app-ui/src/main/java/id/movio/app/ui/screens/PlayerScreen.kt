@@ -72,6 +72,7 @@ import id.movio.app.data.AppSettings
 import id.movio.app.data.CatalogRuntime
 import id.movio.app.data.LibraryRepository
 import id.movio.app.data.LibraryRuntime
+import id.movio.app.data.TmdbRepository
 import id.movio.app.data.UserFacingError
 import id.movio.app.data.PosterArt
 import id.movio.app.player.LinkRacer
@@ -79,7 +80,7 @@ import id.movio.app.player.PlayerRequest
 import id.movio.app.player.PlayerSession
 import id.movio.app.player.StreamHttp
 import id.movio.app.ui.components.ChevronLeftIcon
-import id.movio.app.ui.components.PosterImage
+import id.movio.app.ui.components.SmartBackdropImage
 import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioSpacing
@@ -179,6 +180,27 @@ fun PlayerScreen(onBack: () -> Unit) {
     }
 
     val title = request?.title ?: fixture!!.title
+    var resolvedBackdropUrl by remember(request?.titleKey, request?.backdropUrl) {
+        mutableStateOf(
+            request?.backdropUrl ?: request?.let { req ->
+                TmdbRepository.cachedBackdropFor(context, req.title, req.kind, req.year)
+            },
+        )
+    }
+    LaunchedEffect(request?.titleKey, resolvedBackdropUrl) {
+        val req = request ?: return@LaunchedEffect
+        if (resolvedBackdropUrl.isNullOrBlank() && TmdbRepository.isAvailable()) {
+            val enriched = TmdbRepository.enrichDetail(
+                context = context,
+                title = req.title,
+                year = req.year,
+                kind = req.kind,
+            )
+            if (!enriched?.backdropUrl.isNullOrBlank()) {
+                resolvedBackdropUrl = enriched.backdropUrl
+            }
+        }
+    }
     var phase by remember { mutableStateOf<PlayPhase>(PlayPhase.Resolving) }
     var providerId by remember { mutableStateOf(request?.providerId ?: "") }
     var providerName by remember { mutableStateOf(request?.providerName ?: "Fixture lokal") }
@@ -895,6 +917,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             PreparingSurface(
                 title = title,
                 episodeLabel = request?.episodeLabel ?: episodeIndex.takeIf { it >= 0 }?.let { "Episode ${it + 1}" },
+                backdropUrl = resolvedBackdropUrl,
                 posterUrl = request?.posterUrl,
                 year = request?.year,
                 onBack = onBack,
@@ -904,6 +927,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             PlayerMessageSurface(
                 title = title,
                 episodeLabel = request?.episodeLabel,
+                backdropUrl = resolvedBackdropUrl,
                 posterUrl = request?.posterUrl,
                 year = request?.year,
                 headline = "Belum bisa diputar",
@@ -915,6 +939,7 @@ fun PlayerScreen(onBack: () -> Unit) {
             PlayerMessageSurface(
                 title = title,
                 episodeLabel = request?.episodeLabel ?: episodeIndex.takeIf { it >= 0 }?.let { "Episode ${it + 1}" },
+                backdropUrl = resolvedBackdropUrl,
                 posterUrl = request?.posterUrl,
                 year = request?.year,
                 headline = "Putar gagal",
@@ -1055,6 +1080,7 @@ fun PlayerScreen(onBack: () -> Unit) {
 @Composable
 private fun PlayerBackdrop(
     title: String,
+    backdropUrl: String?,
     posterUrl: String?,
     year: Int?,
     onBack: () -> Unit,
@@ -1065,11 +1091,13 @@ private fun PlayerBackdrop(
             .fillMaxSize()
             .background(MovioColors.Bg),
     ) {
-        PosterImage(
+        SmartBackdropImage(
             title = title,
-            posterUrl = posterUrl,
+            backdropUrl = backdropUrl,
+            fallbackPosterUrl = posterUrl,
             year = year,
-            showMachineText = false,
+            isKnownLandscape = !backdropUrl.isNullOrBlank() && backdropUrl != posterUrl,
+            blurRadius = 28.dp,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -1113,11 +1141,18 @@ private fun PlayerBackdrop(
 private fun PreparingSurface(
     title: String,
     episodeLabel: String?,
+    backdropUrl: String?,
     posterUrl: String?,
     year: Int?,
     onBack: () -> Unit,
 ) {
-    PlayerBackdrop(title = title, posterUrl = posterUrl, year = year, onBack = onBack) {
+    PlayerBackdrop(
+        title = title,
+        backdropUrl = backdropUrl,
+        posterUrl = posterUrl,
+        year = year,
+        onBack = onBack,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1160,6 +1195,7 @@ private fun PreparingSurface(
 private fun PlayerMessageSurface(
     title: String,
     episodeLabel: String?,
+    backdropUrl: String?,
     posterUrl: String?,
     year: Int?,
     headline: String,
@@ -1169,7 +1205,13 @@ private fun PlayerMessageSurface(
     onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null,
 ) {
-    PlayerBackdrop(title = title, posterUrl = posterUrl, year = year, onBack = onBack) {
+    PlayerBackdrop(
+        title = title,
+        backdropUrl = backdropUrl,
+        posterUrl = posterUrl,
+        year = year,
+        onBack = onBack,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

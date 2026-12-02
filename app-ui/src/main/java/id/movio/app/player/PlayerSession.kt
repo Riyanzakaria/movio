@@ -22,6 +22,7 @@ data class PlayerRequest(
     val episodeIndex: Int = -1,
     val siblings: List<SourceTitle> = emptyList(),
     val posterUrl: String? = null,
+    val backdropUrl: String? = null,
     val detailUrl: String = "",
     // Identitas judul untuk perpustakaan lokal: kunci judul & serial,
     // jenis, tahun, dan nomor episode hasil normalisasi per indeks.
