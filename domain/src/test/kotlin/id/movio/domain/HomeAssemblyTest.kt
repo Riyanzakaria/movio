@@ -207,4 +207,29 @@ class HomeAssemblyTest {
         assertTrue(allTitles.any { it.startsWith("Dari B") })
         assertFalse(allTitles.any { it.startsWith("Dari A") })
     }
+
+    @Test
+    fun heroReceivesTmdbBackdropViaCleanTitleKeyAndSeriesKeyFallback() {
+        val clean = HomeTitleNormalizer.parse("Sasaki to Pii-chan Season 2", "id").cleanTitle
+        assertEquals("Sasaki to Pii-chan", clean)
+        val seriesKey = TitleGrouper.seriesKeyFor(clean, TitleKind.ANIME)
+        val item = makeItem(
+            name = "Sasaki to Pii-chan Season 2",
+            providerId = "p1",
+            providerName = "Otakudesu",
+            typeRaw = "Anime",
+            year = 2026,
+        )
+        val result = HomeAssembler.assemble(
+            rails = listOf(HomeRailData("p1", "Otakudesu", "Populer", listOf(item))),
+            filter = CatalogFilterState(),
+            tmdbBackdropsByTitleKey = mapOf(seriesKey to "https://image.tmdb.org/t/p/original/sasaki.jpg"),
+            tmdbGenresByTitleKey = mapOf(seriesKey to listOf("Fantasi", "Komedi")),
+        )
+        assertEquals(1, result.heroSlides.size)
+        val slide = result.heroSlides.first()
+        assertTrue(slide.isTmdbBackdrop)
+        assertEquals("https://image.tmdb.org/t/p/original/sasaki.jpg", slide.card.backdropUrl)
+        assertTrue(slide.card.mergedGenres.contains("Fantasi"))
+    }
 }

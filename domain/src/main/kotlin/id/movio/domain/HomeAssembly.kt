@@ -617,7 +617,7 @@ object HomeAssembler {
                 for (g in GenreNormalizer.normalizeList(raw.genres)) {
                     gSet.add(g)
                 }
-                tmdbGenresByTitleKey[key]?.let { extra ->
+                (tmdbGenresByTitleKey[key] ?: tmdbGenresByTitleKey[sKey])?.let { extra ->
                     for (g in GenreNormalizer.normalizeList(extra)) {
                         gSet.add(g)
                     }
@@ -658,17 +658,18 @@ object HomeAssembler {
         }
 
         for ((key, primary) in primaryByKey) {
+            val sKey = seriesKeyByKey[key] ?: key
             val mergedGenres = genresByKey[key]?.toList().orEmpty()
             out.cardsByKey[key] = HomeCardItem(
                 titleKey = key,
-                seriesKey = seriesKeyByKey[key] ?: key,
+                seriesKey = sKey,
                 cleanTitle = cleanTitleByKey[key] ?: primary.name,
                 primary = primary.copy(genres = mergedGenres),
                 sourceCount = sourcesByKey[key]?.size ?: 1,
                 mergedGenres = mergedGenres,
                 badge = badgeByKey[key] ?: HomeBadge(),
-                backdropUrl = tmdbBackdropsByTitleKey[key],
-                voteAverage = tmdbVoteByTitleKey[key],
+                backdropUrl = tmdbBackdropsByTitleKey[key] ?: tmdbBackdropsByTitleKey[sKey],
+                voteAverage = tmdbVoteByTitleKey[key] ?: tmdbVoteByTitleKey[sKey],
                 isDonghua = donghuaFlags[key] == true,
             )
         }
@@ -692,11 +693,17 @@ object HomeAssembler {
     ): List<HomeHeroSlide> {
         if (limit <= 0) return emptyList()
         val candidates = cards
-            .filter { !it.primary.posterUrl.isNullOrBlank() || !tmdbBackdropsByTitleKey[it.titleKey].isNullOrBlank() }
+            .filter {
+                !it.primary.posterUrl.isNullOrBlank() ||
+                    !(it.backdropUrl ?: tmdbBackdropsByTitleKey[it.titleKey] ?: tmdbBackdropsByTitleKey[it.seriesKey]).isNullOrBlank()
+            }
             .ifEmpty { cards }
             .sortedWith(
                 compareByDescending<HomeCardItem> { it.sourceCount }
-                    .thenByDescending { if (!tmdbBackdropsByTitleKey[it.titleKey].isNullOrBlank()) 2 else 0 }
+                    .thenByDescending {
+                        val bd = it.backdropUrl ?: tmdbBackdropsByTitleKey[it.titleKey] ?: tmdbBackdropsByTitleKey[it.seriesKey]
+                        if (!bd.isNullOrBlank()) 2 else 0
+                    }
                     .thenByDescending { it.primary.year ?: 0 }
                     .thenByDescending { it.mergedGenres.size },
             )
@@ -723,11 +730,12 @@ object HomeAssembler {
                 if (kindText.isNotBlank()) add(kindText)
                 card.primary.year?.let { add(it.toString()) }
             }
+            val bd = card.backdropUrl ?: tmdbBackdropsByTitleKey[card.titleKey] ?: tmdbBackdropsByTitleKey[card.seriesKey]
             HomeHeroSlide(
                 card = card,
                 genreLine = genreLine,
                 metaLine = metaParts.joinToString(" • "),
-                isTmdbBackdrop = !tmdbBackdropsByTitleKey[card.titleKey].isNullOrBlank(),
+                isTmdbBackdrop = !bd.isNullOrBlank(),
             )
         }
     }

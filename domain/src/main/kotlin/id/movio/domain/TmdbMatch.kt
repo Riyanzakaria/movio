@@ -21,6 +21,7 @@ data class TmdbCandidate(
     val backdropUrl: String? = null,
     val voteAverage: Double? = null,
     val genres: List<String> = emptyList(),
+    val alternativeTitles: List<String> = emptyList(),
 )
 
 data class TmdbCastMember(
@@ -53,6 +54,7 @@ data class TmdbEnrichment(
     val cast: List<TmdbCastMember> = emptyList(),
     val seasonCount: Int? = null,
     val episodesBySeason: Map<Int, List<TmdbEpisodeInfo>> = emptyMap(),
+    val seasonCounts: Map<Int, Int> = emptyMap(),
 )
 
 /**
@@ -62,20 +64,42 @@ data class TmdbEnrichment(
 object TmdbMatcher {
 
     private val seasonMarker = Regex(
-        """(?i)\b(season\s*\d+|s\d{1,2}|\d+(?:st|nd|rd|th)\s+season|part\s*\d+|cour\s*\d+)\b""",
+        """(?i)\b(season\s*(?:\d{1,2}|i{1,3}|iv|v)|musim\s*\d{1,2}|s0?\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+season|part\s*(?:\d{1,2}|i{1,3}|iv)|cour\s*\d{1,2})\b""",
     )
     private val nonAlphaNum = Regex("[^a-z0-9\\s]+")
     private val multiSpace = Regex("\\s+")
+    private val trailingSeparators = Regex("""[\s\-—–:|/]+$""")
 
     /** Bersihkan judul untuk perbandingan pencocokan lintas bahasa / musim. */
     fun comparableTitle(raw: String): String {
-        val cleaned = TitleNameCleaner.clean(raw).name
+        val base = HomeTitleNormalizer.parse(raw).cleanTitle
+        val cleaned = base
             .replace(seasonMarker, " ")
             .lowercase()
             .replace(nonAlphaNum, " ")
             .replace(multiSpace, " ")
             .trim()
         return cleaned
+    }
+
+    /** Bentuk kueri pencarian TMDB dengan tanda hubung tetap utuh ("Sasaki to Pii-chan"). */
+    fun searchQuery(raw: String): String {
+        val base = HomeTitleNormalizer.parse(raw).cleanTitle
+        val stripped = base
+            .replace(seasonMarker, " ")
+            .replace(multiSpace, " ")
+            .replace(trailingSeparators, "")
+            .trim('-', '—', '–', ':', '|', '/', ' ')
+        return stripped.ifBlank { comparableTitle(raw) }
+    }
+
+    /** Kueri dasar sebelum subjudul (":" atau " - ") bila kueri penuh tidak menemukan hasil. */
+    fun fallbackBaseQuery(query: String): String? {
+        val colonIdx = query.indexOf(':')
+        val dashIdx = query.indexOf(" - ")
+        val cut = listOf(colonIdx, dashIdx).filter { it > 2 }.minOrNull() ?: return null
+        val prefix = query.substring(0, cut).trim()
+        return prefix.takeIf { it.length >= 3 && !it.equals(query, ignoreCase = true) }
     }
 
     /** Pilih satu kandidat terbaik atau null bila tidak ada yang lolos ambang konservatif. */
@@ -96,16 +120,22 @@ object TmdbMatcher {
         for (candidate in candidates) {
             if (!kindCompatible(kind, candidate.mediaType)) continue
 
-            val titleScore = max(
+            var titleScore = max(
                 similarity(qNorm, comparableTitle(candidate.title)),
                 candidate.originalTitle?.let { similarity(qNorm, comparableTitle(it)) } ?: 0.0,
             )
+            for (alt in candidate.alternativeTitles) {
+                val altNorm = comparableTitle(alt)
+                if (altNorm.isNotEmpty()) {
+                    titleScore = max(titleScore, similarity(qNorm, altNorm))
+                }
+            }
             if (titleScore < 0.72) continue
 
             if (queryYear != null && candidate.releaseYear != null) {
                 val gap = abs(queryYear - candidate.releaseYear)
                 // Seri anime musiman sering menulis tahun musim ke-2/ke-3 yang jauh dari musim ke-1.
-                if (gap > 1 && !(qHasSeason && candidate.mediaType == TmdbMediaType.TV && titleScore >= 0.95)) {
+                if (gap > 1 && !(qHasSeason && candidate.mediaType == TmdbMediaType.TV && titleScore >= 0.80)) {
                     continue
                 }
             }
@@ -202,9 +232,11 @@ object TmdbSeasonExtractor {
 
     private val seasonRegexes = listOf(
         Regex("""(?i)\bseason\s*(\d{1,2})\b"""),
-        Regex("""(?i)\bs(\d{1,2})\b"""),
+        Regex("""(?i)\bmusim\s*(\d{1,2})\b"""),
+        Regex("""(?i)\bs0?(\d{1,2})\b"""),
         Regex("""(?i)\b(\d{1,2})(?:st|nd|rd|th)\s+season\b"""),
     )
+    private val romanSeasonRegex = Regex("""(?i)\bseason\s+(ii|iii|iv|v)\b""")
 
     fun seasonNumber(seriesTitle: String, episode: EpisodeData): Int {
         episode.season?.takeIf { it > 0 }?.let { return it }
@@ -214,7 +246,36 @@ object TmdbSeasonExtractor {
                 match.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { return it }
             }
         }
+        romanSeasonRegex.find(seriesTitle)?.let { match ->
+            return when (match.groupValues[1].uppercase()) {
+                "II" -> 2
+                "III" -> 3
+                "IV" -> 4
+                "V" -> 5
+                else -> 1
+            }
+        }
         return 1
+    }
+
+    /** Kumpulkan semua nomor musim yang dirujuk daftar episode dan judul seri. */
+    fun referencedSeasons(seriesTitle: String, episodes: List<EpisodeData>): Set<Int> {
+        val out = linkedSetOf(1)
+        val fromTitle = seasonRegexes.firstNotNullOfOrNull { it.find(seriesTitle)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+            ?: romanSeasonRegex.find(seriesTitle)?.let {
+                when (it.groupValues[1].uppercase()) {
+                    "II" -> 2
+                    "III" -> 3
+                    "IV" -> 4
+                    "V" -> 5
+                    else -> null
+                }
+            }
+        if (fromTitle != null && fromTitle > 0) out += fromTitle
+        for (ep in episodes) {
+            ep.season?.takeIf { it > 0 }?.let { out += it }
+        }
+        return out
     }
 
     fun findEpisodeInfo(
@@ -223,20 +284,30 @@ object TmdbSeasonExtractor {
         episode: EpisodeData,
         resolvedEpisodeNumber: Int,
     ): TmdbEpisodeInfo? {
-        if (enrichment == null || enrichment.episodesBySeason.isEmpty()) return null
+        if (enrichment == null || enrichment.episodesBySeason.isEmpty() || resolvedEpisodeNumber <= 0) return null
         val targetSeason = seasonNumber(seriesTitle, episode)
         val primaryList = enrichment.episodesBySeason[targetSeason]
         primaryList?.firstOrNull { it.episode == resolvedEpisodeNumber }?.let { return it }
-        // Cadangan bila seri dicatat provider sebagai musim lanjutan tapi penomoran episode absolut.
-        if (targetSeason > 1) {
-            var remaining = resolvedEpisodeNumber
-            for (season in enrichment.episodesBySeason.keys.sorted()) {
-                val list = enrichment.episodesBySeason[season].orEmpty()
-                if (remaining <= list.size && list.isNotEmpty()) {
-                    list.firstOrNull { it.episode == remaining }?.let { return it }
-                }
-                remaining -= list.size
+
+        // Bila musim target ada dan memang punya episode tetapi nomor ini belum masuk/di luar batas,
+        // cek apakah penomorannya absolut lintas musim TMDB.
+        val maxSeason = maxOf(
+            enrichment.seasonCount ?: 0,
+            enrichment.episodesBySeason.keys.maxOrNull() ?: 0,
+            enrichment.seasonCounts.keys.maxOrNull() ?: 0,
+        )
+        if (maxSeason <= 0) return null
+
+        // Berjalan berurutan dari musim 1 selama hitungan episode tiap musim diketahui agar tidak melompati musim.
+        var remaining = resolvedEpisodeNumber
+        for (season in 1..maxSeason) {
+            val list = enrichment.episodesBySeason[season]
+            val count = list?.size ?: enrichment.seasonCounts[season] ?: break
+            if (count <= 0) continue
+            if (remaining <= count) {
+                return list?.firstOrNull { it.episode == remaining }
             }
+            remaining -= count
         }
         return null
     }

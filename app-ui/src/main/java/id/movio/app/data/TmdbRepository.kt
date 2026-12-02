@@ -3,10 +3,10 @@ package id.movio.app.data
 import android.content.Context
 import id.movio.app.BuildConfig
 import id.movio.domain.GenreNormalizer
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.SourceTitle
 import id.movio.domain.TitleGrouper
 import id.movio.domain.TitleKind
-import id.movio.domain.TitleNameCleaner
 import id.movio.domain.TmdbCandidate
 import id.movio.domain.TmdbCastMember
 import id.movio.domain.TmdbEnrichment
@@ -44,9 +44,13 @@ data class CatalogTmdbHint(
 object TmdbRepository {
 
     private const val DIR_NAME = "tmdb_cache"
-    private const val HINTS_FILE = "catalog_hints.json"
+    private const val HINTS_FILE = "catalog_hints_v2.json"
     private const val DETAIL_TTL_MS = 72L * 3600_000L
     private const val HINT_TTL_MS = 24L * 3600_000L
+    private const val NEGATIVE_HINT_TTL_MS = 6L * 3600_000L
+    private const val TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/original"
+    private const val TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500"
+    private const val TMDB_STILL_BASE = "https://image.tmdb.org/t/p/w780"
 
     private val client by lazy {
         OkHttpClient.Builder()
@@ -67,22 +71,65 @@ object TmdbRepository {
         }
     }
 
-    /** Catat genre yang dipelajari dari detail provider atau pengayaan agar Beranda & Cari makin kaya. */
+    /** Ambil URL backdrop tersimpan dari cache lokal tanpa panggilan jaringan. */
+    fun cachedBackdropFor(context: Context, title: String, kind: TitleKind, year: Int?): String? {
+        val clean = HomeTitleNormalizer.parse(title).cleanTitle
+        val key = TitleGrouper.keyFor(clean, kind, year)
+        val seriesKey = TitleGrouper.seriesKeyFor(clean, kind)
+        synchronized(hintsLock) {
+            val map = readHintsLocked(context)
+            return map[key]?.hint?.backdropUrl ?: map[seriesKey]?.hint?.backdropUrl
+        }
+    }
+
+    /** Catat genre yang dipelajari dari detail provider agar Beranda & Cari makin kaya tanpa mengunci lookup TMDB. */
     fun recordLearnedGenres(context: Context, titleKey: String, rawGenres: Iterable<String>) {
         val clean = GenreNormalizer.normalizeList(rawGenres)
         if (clean.isEmpty()) return
         synchronized(hintsLock) {
             val map = readHintsLocked(context).toMutableMap()
-            val prev = map[titleKey]?.hint
-            val mergedGenres = (clean + prev?.genres.orEmpty()).distinct()
+            val prev = map[titleKey]
+            val prevHint = prev?.hint
+            val mergedGenres = (clean + prevHint?.genres.orEmpty()).distinct()
             map[titleKey] = StoredHint(
-                updatedAtMs = System.currentTimeMillis(),
+                updatedAtMs = prev?.updatedAtMs ?: System.currentTimeMillis(),
+                tmdbChecked = prev?.tmdbChecked ?: false,
                 hint = CatalogTmdbHint(
                     genres = mergedGenres,
-                    backdropUrl = prev?.backdropUrl,
-                    voteAverage = prev?.voteAverage,
+                    backdropUrl = prevHint?.backdropUrl,
+                    voteAverage = prevHint?.voteAverage,
                 ),
             )
+            writeHintsLocked(context, map)
+        }
+    }
+
+    /** Simpan hasil pengayaan detail ke hints katalog agar hero Beranda langsung memakai backdrop TMDB. */
+    fun recordEnrichedHint(
+        context: Context,
+        title: String,
+        kind: TitleKind,
+        year: Int?,
+        enrichment: TmdbEnrichment,
+    ) {
+        val clean = HomeTitleNormalizer.parse(title).cleanTitle
+        val key = TitleGrouper.keyFor(clean, kind, year)
+        val seriesKey = TitleGrouper.seriesKeyFor(clean, kind)
+        val now = System.currentTimeMillis()
+        synchronized(hintsLock) {
+            val map = readHintsLocked(context).toMutableMap()
+            for (k in listOf(key, seriesKey)) {
+                val prev = map[k]?.hint
+                map[k] = StoredHint(
+                    updatedAtMs = now,
+                    tmdbChecked = true,
+                    hint = CatalogTmdbHint(
+                        genres = (enrichment.genres + prev?.genres.orEmpty()).distinct(),
+                        backdropUrl = enrichment.backdropUrl ?: prev?.backdropUrl,
+                        voteAverage = enrichment.voteAverage ?: prev?.voteAverage,
+                    ),
+                )
+            }
             writeHintsLocked(context, map)
         }
     }
@@ -106,10 +153,11 @@ object TmdbRepository {
         val deduped = LinkedHashMap<String, SourceTitle>()
         for (item in items) {
             if (item.isAdult || item.kind == TitleKind.LIVE || item.kind == TitleKind.TORRENT) continue
-            val clean = TitleNameCleaner.clean(item.name).name
+            val clean = HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle
             val key = TitleGrouper.keyFor(clean, item.kind, item.year)
             val cached = existing[key]
-            val fresh = cached != null && (now - cached.updatedAtMs) < HINT_TTL_MS && cached.hint.genres.isNotEmpty()
+            val ttl = if (cached?.hint?.backdropUrl != null) HINT_TTL_MS else NEGATIVE_HINT_TTL_MS
+            val fresh = cached != null && cached.tmdbChecked && (now - cached.updatedAtMs) < ttl
             if (!fresh && key !in deduped) {
                 deduped[key] = item
                 if (deduped.size >= limit) break
@@ -119,40 +167,47 @@ object TmdbRepository {
         if (deduped.isEmpty()) return@withContext existing.mapValues { it.value.hint }
 
         val sem = Semaphore(4)
-        val newHits = coroutineScope {
+        val results = coroutineScope {
             deduped.entries.map { (key, item) ->
                 async {
                     sem.withPermit {
-                        val candidate = findBestCandidate(item.name, item.year, item.kind) ?: return@withPermit null
-                        key to CatalogTmdbHint(
-                            genres = candidate.genres,
-                            backdropUrl = candidate.backdropUrl,
-                            voteAverage = candidate.voteAverage,
-                        )
+                        val candidate = findBestCandidate(item.name, item.year, item.kind)
+                        val clean = HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle
+                        val seriesKey = TitleGrouper.seriesKeyFor(clean, item.kind)
+                        Triple(key, seriesKey, candidate)
                     }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll()
         }
 
-        if (newHits.isNotEmpty()) {
-            synchronized(hintsLock) {
-                val latest = readHintsLocked(app).toMutableMap()
-                for ((k, h) in newHits) {
+        synchronized(hintsLock) {
+            val latest = readHintsLocked(app).toMutableMap()
+            for ((k, sKey, candidate) in results) {
+                if (candidate != null) {
+                    for (targetKey in listOf(k, sKey)) {
+                        val prev = latest[targetKey]?.hint
+                        latest[targetKey] = StoredHint(
+                            updatedAtMs = now,
+                            tmdbChecked = true,
+                            hint = CatalogTmdbHint(
+                                genres = (candidate.genres + prev?.genres.orEmpty()).distinct(),
+                                backdropUrl = candidate.backdropUrl ?: prev?.backdropUrl,
+                                voteAverage = candidate.voteAverage ?: prev?.voteAverage,
+                            ),
+                        )
+                    }
+                } else {
                     val prev = latest[k]?.hint
                     latest[k] = StoredHint(
                         updatedAtMs = now,
-                        hint = CatalogTmdbHint(
-                            genres = (h.genres + prev?.genres.orEmpty()).distinct(),
-                            backdropUrl = h.backdropUrl ?: prev?.backdropUrl,
-                            voteAverage = h.voteAverage ?: prev?.voteAverage,
-                        ),
+                        tmdbChecked = true,
+                        hint = prev ?: CatalogTmdbHint(),
                     )
                 }
-                writeHintsLocked(app, latest)
-                return@withContext latest.mapValues { it.value.hint }
             }
+            writeHintsLocked(app, latest)
+            return@withContext latest.mapValues { it.value.hint }
         }
-        existing.mapValues { it.value.hint }
     }
 
     /** Ambil data tampilan lengkap TMDB (backdrop HD, sinopsis, pemeran, trailer YouTube, still episode). */
@@ -162,25 +217,30 @@ object TmdbRepository {
         year: Int?,
         kind: TitleKind,
         preferredSeason: Int = 1,
+        preferredSeasons: Set<Int> = setOf(preferredSeason),
+        maxEpisodeNumber: Int = 0,
     ): TmdbEnrichment? = withContext(Dispatchers.IO) {
         if (!isAvailable()) return@withContext null
-        val clean = TitleNameCleaner.clean(title).name
-        val cacheKey = "${TitleGrouper.keyFor(clean, kind, year)}|s$preferredSeason"
+        val clean = HomeTitleNormalizer.parse(title).cleanTitle
+        val seasonsSorted = (preferredSeasons + preferredSeason + 1)
+            .filter { it > 0 }
+            .sorted()
+        val cacheKey = "${TitleGrouper.keyFor(clean, kind, year)}|s${seasonsSorted.joinToString(",")}|m$maxEpisodeNumber"
         detailMemory[cacheKey]?.let { return@withContext it }
 
         val app = context.applicationContext
         readDetailCache(app, cacheKey)?.let {
             detailMemory[cacheKey] = it
+            recordEnrichedHint(app, title, kind, year, it)
             return@withContext it
         }
 
-        val best = findBestCandidate(clean, year, kind) ?: return@withContext null
-        val enriched = fetchFullDetail(best, preferredSeason) ?: return@withContext null
+        // Kirim judul mentah ke findBestCandidate agar penanda Season N terbaca TmdbMatcher.
+        val best = findBestCandidate(title, year, kind) ?: return@withContext null
+        val enriched = fetchFullDetail(best, seasonsSorted.toSet(), maxEpisodeNumber) ?: return@withContext null
         detailMemory[cacheKey] = enriched
         writeDetailCache(app, cacheKey, enriched)
-        if (enriched.genres.isNotEmpty()) {
-            recordLearnedGenres(app, TitleGrouper.keyFor(clean, kind, year), enriched.genres)
-        }
+        recordEnrichedHint(app, title, kind, year, enriched)
         enriched
     }
 
@@ -201,8 +261,8 @@ object TmdbRepository {
     }
 
     private fun findBestCandidate(rawName: String, year: Int?, kind: TitleKind): TmdbCandidate? {
-        val query = TmdbMatcher.comparableTitle(rawName).ifBlank { TitleNameCleaner.clean(rawName).name }
-        if (query.isBlank()) return null
+        val primaryQuery = TmdbMatcher.searchQuery(rawName)
+        if (primaryQuery.isBlank()) return null
 
         val searchTypes = when (kind) {
             TitleKind.MOVIE -> listOf(TmdbMediaType.MOVIE)
@@ -211,46 +271,93 @@ object TmdbRepository {
             TitleKind.LIVE, TitleKind.TORRENT, TitleKind.ADULT -> return null
         }
 
+        val queries = buildList {
+            add(primaryQuery)
+            TmdbMatcher.fallbackBaseQuery(primaryQuery)?.let { add(it) }
+        }
+
         val candidates = mutableListOf<TmdbCandidate>()
-        for (mediaType in searchTypes) {
-            val endpoint = if (mediaType == TmdbMediaType.MOVIE) "search/movie" else "search/tv"
-            val json = getJson(endpoint, mapOf("query" to query, "language" to "id-ID", "include_adult" to "false")) ?: continue
-            val results = json.optJSONArray("results") ?: continue
-            for (i in 0 until minOf(results.length(), 8)) {
-                val o = results.optJSONObject(i) ?: continue
-                val id = o.optInt("id", -1).takeIf { it > 0 } ?: continue
-                val t = if (mediaType == TmdbMediaType.MOVIE) o.optString("title") else o.optString("name")
-                val orig = if (mediaType == TmdbMediaType.MOVIE) o.optString("original_title") else o.optString("original_name")
-                val date = if (mediaType == TmdbMediaType.MOVIE) o.optString("release_date") else o.optString("first_air_date")
-                val yr = date.take(4).toIntOrNull()
-                val backdrop = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w1280$it" }
-                val poster = o.optString("poster_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w500$it" }
-                val gIds = buildList {
-                    val gArr = o.optJSONArray("genre_ids")
-                    if (gArr != null) {
-                        for (gi in 0 until gArr.length()) {
-                            gArr.optInt(gi, -1).takeIf { it > 0 }?.let { add(it) }
+        val seenIds = mutableSetOf<Pair<TmdbMediaType, Int>>()
+        for (query in queries) {
+            for (mediaType in searchTypes) {
+                val endpoint = if (mediaType == TmdbMediaType.MOVIE) "search/movie" else "search/tv"
+                val json = getJson(endpoint, mapOf("query" to query, "language" to "id-ID", "include_adult" to "false")) ?: continue
+                val results = json.optJSONArray("results") ?: continue
+                for (i in 0 until minOf(results.length(), 8)) {
+                    val o = results.optJSONObject(i) ?: continue
+                    val id = o.optInt("id", -1).takeIf { it > 0 } ?: continue
+                    if (!seenIds.add(mediaType to id)) continue
+                    val t = if (mediaType == TmdbMediaType.MOVIE) o.optString("title") else o.optString("name")
+                    val orig = if (mediaType == TmdbMediaType.MOVIE) o.optString("original_title") else o.optString("original_name")
+                    val date = if (mediaType == TmdbMediaType.MOVIE) o.optString("release_date") else o.optString("first_air_date")
+                    val yr = date.take(4).toIntOrNull()
+                    val backdrop = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { "$TMDB_BACKDROP_BASE$it" }
+                    val poster = o.optString("poster_path").takeIf { it.startsWith("/") }?.let { "$TMDB_POSTER_BASE$it" }
+                    val gIds = buildList {
+                        val gArr = o.optJSONArray("genre_ids")
+                        if (gArr != null) {
+                            for (gi in 0 until gArr.length()) {
+                                gArr.optInt(gi, -1).takeIf { it > 0 }?.let { add(it) }
+                            }
                         }
                     }
+                    candidates += TmdbCandidate(
+                        tmdbId = id,
+                        mediaType = mediaType,
+                        title = t,
+                        originalTitle = orig.takeIf { it.isNotBlank() },
+                        releaseYear = yr,
+                        overview = o.optString("overview").takeIf { it.isNotBlank() },
+                        posterUrl = poster,
+                        backdropUrl = backdrop,
+                        voteAverage = o.optDouble("vote_average", 0.0).takeIf { it > 0.0 },
+                        genres = GenreNormalizer.fromTmdbGenreIds(gIds),
+                    )
                 }
-                candidates += TmdbCandidate(
-                    tmdbId = id,
-                    mediaType = mediaType,
-                    title = t,
-                    originalTitle = orig.takeIf { it.isNotBlank() },
-                    releaseYear = yr,
-                    overview = o.optString("overview").takeIf { it.isNotBlank() },
-                    posterUrl = poster,
-                    backdropUrl = backdrop,
-                    voteAverage = o.optDouble("vote_average", 0.0).takeIf { it > 0.0 },
-                    genres = GenreNormalizer.fromTmdbGenreIds(gIds),
-                )
             }
+            if (candidates.isNotEmpty()) break
         }
-        return TmdbMatcher.bestMatch(rawName, year, kind, candidates)
+
+        TmdbMatcher.bestMatch(rawName, year, kind, candidates)?.let { return it }
+
+        // Banyak judul anime di provider memakai judul Romaji ("Sasaki to Pii-chan") sementara
+        // hasil pencarian TMDB mengembalikan judul Inggris/Indonesia ("Sasaki and Peeps").
+        // Ambil alternative_titles + translations untuk 3 kandidat teratas TMDB sebelum menyerah.
+        if (candidates.isEmpty()) return null
+        val enrichedCandidates = candidates.take(3).map { cand ->
+            val altTitles = fetchAlternativeTitles(cand.mediaType, cand.tmdbId)
+            if (altTitles.isEmpty()) cand else cand.copy(alternativeTitles = altTitles)
+        }
+        return TmdbMatcher.bestMatch(rawName, year, kind, enrichedCandidates)
     }
 
-    private fun fetchFullDetail(candidate: TmdbCandidate, preferredSeason: Int): TmdbEnrichment? {
+    private fun fetchAlternativeTitles(mediaType: TmdbMediaType, tmdbId: Int): List<String> {
+        val path = if (mediaType == TmdbMediaType.MOVIE) "movie/$tmdbId" else "tv/$tmdbId"
+        val json = getJson(path, mapOf("append_to_response" to "alternative_titles,translations")) ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        val altRoot = json.optJSONObject("alternative_titles")
+        val altArr = altRoot?.optJSONArray("results") ?: altRoot?.optJSONArray("titles")
+        if (altArr != null) {
+            for (i in 0 until altArr.length()) {
+                altArr.optJSONObject(i)?.optString("title")?.trim()?.takeIf { it.isNotEmpty() }?.let { out += it }
+            }
+        }
+        val transArr = json.optJSONObject("translations")?.optJSONArray("translations")
+        if (transArr != null) {
+            for (i in 0 until transArr.length()) {
+                val dataObj = transArr.optJSONObject(i)?.optJSONObject("data") ?: continue
+                dataObj.optString("title").trim().takeIf { it.isNotEmpty() }?.let { out += it }
+                dataObj.optString("name").trim().takeIf { it.isNotEmpty() }?.let { out += it }
+            }
+        }
+        return out.toList()
+    }
+
+    private fun fetchFullDetail(
+        candidate: TmdbCandidate,
+        preferredSeasons: Set<Int>,
+        maxEpisodeNumber: Int,
+    ): TmdbEnrichment? {
         val path = if (candidate.mediaType == TmdbMediaType.MOVIE) {
             "movie/${candidate.tmdbId}"
         } else {
@@ -258,7 +365,11 @@ object TmdbRepository {
         }
         val idJson = getJson(
             path,
-            mapOf("language" to "id-ID", "append_to_response" to "videos,credits"),
+            mapOf(
+                "language" to "id-ID",
+                "append_to_response" to "videos,credits,images",
+                "include_image_language" to "en,ja,id,null",
+            ),
         ) ?: return null
 
         var overview = idJson.optString("overview").trim()
@@ -288,10 +399,9 @@ object TmdbRepository {
 
         val trailerKey = pickYoutubeTrailerKey(videos)
         val cast = parseCast(idJson.optJSONObject("credits")?.optJSONArray("cast"))
-        val backdropPath = idJson.optString("backdrop_path").takeIf { it.startsWith("/") }
-            ?.let { "https://image.tmdb.org/t/p/w1280$it" } ?: candidate.backdropUrl
+        val backdropPath = pickBestBackdropUrl(idJson) ?: candidate.backdropUrl
         val posterPath = idJson.optString("poster_path").takeIf { it.startsWith("/") }
-            ?.let { "https://image.tmdb.org/t/p/w500$it" } ?: candidate.posterUrl
+            ?.let { "$TMDB_POSTER_BASE$it" } ?: candidate.posterUrl
         val vote = idJson.optDouble("vote_average", 0.0).takeIf { it > 0.0 } ?: candidate.voteAverage
         val title = if (candidate.mediaType == TmdbMediaType.MOVIE) {
             idJson.optString("title").ifBlank { candidate.title }
@@ -304,14 +414,42 @@ object TmdbRepository {
         } else {
             null
         }
+        val seasonCounts = linkedMapOf<Int, Int>()
+        if (candidate.mediaType == TmdbMediaType.TV) {
+            idJson.optJSONArray("seasons")?.let { sArr ->
+                for (i in 0 until sArr.length()) {
+                    val sObj = sArr.optJSONObject(i) ?: continue
+                    val sNum = sObj.optInt("season_number", -1)
+                    val epCount = sObj.optInt("episode_count", 0)
+                    if (sNum > 0 && epCount >= 0) {
+                        seasonCounts[sNum] = epCount
+                    }
+                }
+            }
+        }
 
         val episodesBySeason = linkedMapOf<Int, List<TmdbEpisodeInfo>>()
         if (candidate.mediaType == TmdbMediaType.TV) {
-            val seasonsToFetch = buildSet {
-                add(preferredSeason.coerceAtLeast(1))
-                add(1)
-            }.filter { it <= (seasonCount ?: 1) }
-            for (season in seasonsToFetch) {
+            val maxSeasonLimit = seasonCount ?: 1
+            val seasonsToFetch = linkedSetOf<Int>()
+            for (s in preferredSeasons) {
+                if (s in 1..maxSeasonLimit) seasonsToFetch += s
+            }
+            if (1 in 1..maxSeasonLimit) seasonsToFetch += 1
+            // Bila episode provider bernomor absolut melewati jumlah episode Musim 1 (atau musim TMDB berbeda),
+            // muat musim berurutan hingga cakupan episode terpenuhi (maks 6 musim per permintaan).
+            if (maxEpisodeNumber > 0) {
+                var covered = 0
+                for (s in 1..minOf(maxSeasonLimit, 6)) {
+                    val cnt = seasonCounts[s] ?: 0
+                    if (cnt > 0 || s == 1) seasonsToFetch += s
+                    covered += cnt
+                    if (covered >= maxEpisodeNumber) break
+                }
+            }
+            for (season in seasonsToFetch.sorted()) {
+                val expected = seasonCounts[season]
+                if (expected != null && expected == 0) continue
                 val epList = fetchSeasonEpisodes(candidate.tmdbId, season)
                 if (epList.isNotEmpty()) episodesBySeason[season] = epList
             }
@@ -332,7 +470,31 @@ object TmdbRepository {
             cast = cast,
             seasonCount = seasonCount,
             episodesBySeason = episodesBySeason,
+            seasonCounts = seasonCounts,
         )
+    }
+
+    private fun pickBestBackdropUrl(json: JSONObject): String? {
+        val main = json.optString("backdrop_path").takeIf { it.startsWith("/") }
+            ?.let { "$TMDB_BACKDROP_BASE$it" }
+        val backdrops = json.optJSONObject("images")?.optJSONArray("backdrops")
+        if (backdrops != null && backdrops.length() > 0) {
+            var bestPath: String? = null
+            var bestWidth = -1
+            for (i in 0 until backdrops.length()) {
+                val b = backdrops.optJSONObject(i) ?: continue
+                val path = b.optString("file_path").takeIf { it.startsWith("/") } ?: continue
+                val width = b.optInt("width", 0)
+                if (width > bestWidth) {
+                    bestWidth = width
+                    bestPath = path
+                }
+            }
+            if (bestPath != null && (main == null || bestWidth >= 1280)) {
+                return "$TMDB_BACKDROP_BASE$bestPath"
+            }
+        }
+        return main
     }
 
     private fun fetchSeasonEpisodes(tvId: Int, season: Int): List<TmdbEpisodeInfo> {
@@ -343,7 +505,7 @@ object TmdbRepository {
             val e = arr.optJSONObject(i) ?: continue
             val epNum = e.optInt("episode_number", -1).takeIf { it > 0 } ?: continue
             val still = e.optString("still_path").takeIf { it.startsWith("/") }
-                ?.let { "https://image.tmdb.org/t/p/w500$it" }
+                ?.let { "$TMDB_STILL_BASE$it" }
             out += TmdbEpisodeInfo(
                 season = season,
                 episode = epNum,
@@ -413,7 +575,11 @@ object TmdbRepository {
         }.getOrNull()
     }
 
-    private data class StoredHint(val updatedAtMs: Long, val hint: CatalogTmdbHint)
+    private data class StoredHint(
+        val updatedAtMs: Long,
+        val hint: CatalogTmdbHint,
+        val tmdbChecked: Boolean = false,
+    )
 
     private fun readHintsLocked(context: Context): Map<String, StoredHint> {
         val file = File(File(context.cacheDir, DIR_NAME), HINTS_FILE)
@@ -433,11 +599,14 @@ object TmdbRepository {
                         }
                     }
                 }
+                val backdrop = obj.optString("backdrop").takeIf { it.isNotBlank() }
+                val checked = if (obj.has("tmdb")) obj.optBoolean("tmdb", false) else backdrop != null
                 out[k] = StoredHint(
                     updatedAtMs = obj.optLong("ts", 0L),
+                    tmdbChecked = checked,
                     hint = CatalogTmdbHint(
                         genres = genres,
-                        backdropUrl = obj.optString("backdrop").takeIf { it.isNotBlank() },
+                        backdropUrl = backdrop,
                         voteAverage = obj.optDouble("vote", 0.0).takeIf { it > 0.0 },
                     ),
                 )
@@ -452,11 +621,12 @@ object TmdbRepository {
             if (!dir.exists()) dir.mkdirs()
             val file = File(dir, HINTS_FILE)
             val root = JSONObject()
-            for ((k, v) in map.entries.take(500)) {
+            for ((k, v) in map.entries.take(800)) {
                 root.put(
                     k,
                     JSONObject()
                         .put("ts", v.updatedAtMs)
+                        .put("tmdb", v.tmdbChecked)
                         .put("genres", JSONArray().apply { v.hint.genres.forEach { put(it) } })
                         .put("backdrop", v.hint.backdropUrl ?: JSONObject.NULL)
                         .put("vote", v.hint.voteAverage ?: JSONObject.NULL),
@@ -475,7 +645,7 @@ object TmdbRepository {
         val dir = File(context.cacheDir, DIR_NAME)
         val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray())
             .take(12).joinToString("") { "%02x".format(it) }
-        return File(dir, "detail_$digest.json")
+        return File(dir, "detail_v2_$digest.json")
     }
 
     private fun readDetailCache(context: Context, cacheKey: String): TmdbEnrichment? {
@@ -522,6 +692,15 @@ object TmdbRepository {
                     episodes[sNum] = list
                 }
             }
+            val seasonCounts = linkedMapOf<Int, Int>()
+            root.optJSONObject("seasonCounts")?.let { scObj ->
+                val keys = scObj.keys()
+                while (keys.hasNext()) {
+                    val sKey = keys.next()
+                    val sNum = sKey.toIntOrNull() ?: continue
+                    seasonCounts[sNum] = scObj.optInt(sKey, 0)
+                }
+            }
             TmdbEnrichment(
                 tmdbId = root.optInt("id"),
                 mediaType = mediaType,
@@ -537,6 +716,7 @@ object TmdbRepository {
                 cast = cast,
                 seasonCount = if (root.isNull("seasonCount")) null else root.optInt("seasonCount"),
                 episodesBySeason = episodes,
+                seasonCounts = seasonCounts,
             )
         }.getOrNull()
     }
@@ -560,6 +740,9 @@ object TmdbRepository {
                 .put("trailerKey", data.youtubeTrailerKey ?: JSONObject.NULL)
                 .put("trailerUrl", data.youtubeTrailerUrl ?: JSONObject.NULL)
                 .put("seasonCount", data.seasonCount ?: JSONObject.NULL)
+                .put("seasonCounts", JSONObject().apply {
+                    data.seasonCounts.forEach { (sNum, cnt) -> put(sNum.toString(), cnt) }
+                })
                 .put("cast", JSONArray().apply {
                     data.cast.forEach { c ->
                         put(
