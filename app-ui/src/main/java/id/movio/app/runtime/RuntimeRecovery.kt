@@ -117,6 +117,15 @@ object RuntimeRecovery {
     @Volatile
     var registryFillerPresent: Boolean = false
 
+    /**
+     * True sesudah ingatan permanen selesai dibaca pertama kali oleh
+     * proses ini — apa pun hasilnya. Sebelum titik ini, katalog yang
+     * tampak kosong belum bisa dibedakan dari "pemulihan registry
+     * belum jalan", jadi keadaan kosong belum boleh diterbitkan.
+     */
+    @Volatile
+    var registryRestoreSettled: Boolean = false
+
     /** Ada pengisi registri apa pun (bangku atau permanen) yang bisa mengisi keadaan kosong. */
     val hasRegistryFiller: Boolean
         get() = hasSeedFiller || registryFillerPresent

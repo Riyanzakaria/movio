@@ -16,8 +16,7 @@ import coil3.request.allowHardware
  */
 object PosterArt {
     suspend fun loadBitmap(context: Context, url: String): Bitmap? {
-        val request = ImageRequest.Builder(context)
-            .data(url)
+        val request = PosterRequests.builder(context, url)
             .allowHardware(false)
             .build()
         val result = context.imageLoader.execute(request)

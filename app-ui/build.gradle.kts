@@ -4,6 +4,21 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Tanda tangan rilis dibaca dari berkas properti di LUAR repo; jalurnya
+// diberikan lewat -PmovioSigningProps=<berkas> atau variabel lingkungan
+// MOVIO_SIGNING_PROPS. Isi berkas: storeFile, storePassword, keyAlias,
+// keyPassword. Tanpa berkas itu build rilis tetap terakit (tak
+// bertanda tangan) — kunci rilis tidak pernah disimpan di dalam repo.
+val movioSigningProps = java.util.Properties().apply {
+    val path = providers.gradleProperty("movioSigningProps").orNull
+        ?: System.getenv("MOVIO_SIGNING_PROPS")
+    if (path != null) {
+        val f = file(path)
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+}
+val movioHasReleaseSigning = movioSigningProps.getProperty("storeFile") != null
+
 android {
     namespace = "id.movio.app"
     // API 37 kini hanya diterbitkan Google sebagai platform minor 37.0
@@ -31,9 +46,23 @@ android {
         )
     }
 
+    signingConfigs {
+        if (movioHasReleaseSigning) {
+            create("release") {
+                storeFile = file(movioSigningProps.getProperty("storeFile"))
+                storePassword = movioSigningProps.getProperty("storePassword")
+                keyAlias = movioSigningProps.getProperty("keyAlias")
+                keyPassword = movioSigningProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (movioHasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

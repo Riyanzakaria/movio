@@ -62,7 +62,17 @@ object CatalogReadiness {
             (e is CompanionCallException &&
                 (e.code == "EXT_UNAVAILABLE" || e.code == "EXT_TIMEOUT"))
 
-    fun homeResultNotReady(outcome: HomeOutcome, seedAvailable: Boolean): Boolean {
+    fun homeResultNotReady(
+        outcome: HomeOutcome,
+        seedAvailable: Boolean,
+        restoreSettled: Boolean = true,
+    ): Boolean {
+        // Kosong sebelum pemulihan registry selesai dinilai belum
+        // berarti kosong: menerbitkannya membuat layar "belum ada
+        // sumber" berkedip sebelum isi datang. Tunggu sampai selesai;
+        // batas total muatan yang memutuskan bila pemulihan tak kunjung
+        // tuntas, bukan tebakan kosong di tengah jalan.
+        if (outcome.noProviders && !restoreSettled) return true
         if (!seedAvailable) return false
         if (outcome.noProviders) return true
         return outcome.rails.isEmpty() &&

@@ -123,7 +123,7 @@ object TitleNameCleaner {
  */
 object LanguageNames {
     private val names = mapOf(
-        "id" to "Indonesia", "ind" to "Indonesia", "indonesian" to "Indonesia",
+        "id" to "Indonesia", "ind" to "Indonesia", "in" to "Indonesia", "indonesian" to "Indonesia",
         "indonesia" to "Indonesia", "bahasa indonesia" to "Indonesia",
         "en" to "Inggris", "eng" to "Inggris", "english" to "Inggris",
         "ja" to "Jepang", "jpn" to "Jepang", "japanese" to "Jepang",
@@ -146,14 +146,26 @@ object LanguageNames {
     )
 
     fun displayName(raw: String?): String {
-        val key = raw?.trim()?.lowercase().orEmpty()
+        val key = (raw?.trim()?.lowercase() ?: "").replace('_', '-')
         if (key.isEmpty() || key == "und" || key == "unknown") return "Tidak diketahui"
         names[key]?.let { return it }
+        // Tag gabungan dari pemutar media (mis. "ms-ind" untuk trek
+        // Indonesia, "en-us" untuk Inggris Amerika): bahasa penentunya
+        // bisa di segmen terakhir atau pertama — coba keduanya sebelum
+        // menyerah, supaya trek bernama wajar tidak tampil "Tidak
+        // diketahui" hanya karena format tagnya gabungan.
+        if ('-' in key) {
+            val segments = key.split('-').filter { it.isNotEmpty() }
+            for (candidate in listOf(segments.last(), segments.first())) {
+                names[candidate]?.let { return it }
+            }
+        }
         // Kode ISO yang tidak ada di peta: coba nama tampil dari Locale,
         // tetapi hanya bila hasilnya bukan kode itu sendiri.
-        if (key.length in 2..3 && key.all { it.isLetter() }) {
-            val display = java.util.Locale(key).getDisplayLanguage(java.util.Locale("id"))
-            if (display.isNotBlank() && !display.equals(key, ignoreCase = true)) {
+        val iso = key.substringBefore('-')
+        if (iso.length in 2..3 && iso.all { it.isLetter() }) {
+            val display = java.util.Locale(iso).getDisplayLanguage(java.util.Locale("id"))
+            if (display.isNotBlank() && !display.equals(iso, ignoreCase = true)) {
                 return display.replaceFirstChar { it.uppercase() }
             }
         }

@@ -174,6 +174,22 @@ fun PlayerSurface(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player
+                    // Gaya subtitle lunak ditetapkan sendiri, tidak
+                    // menuruni gaya teks sistem perangkat: teks putih
+                    // bergaris tepi hitam tipis di atas video, tanpa
+                    // blok latar pekat — tampang standar aplikasi
+                    // streaming, terbaca di adegan terang maupun gelap.
+                    subtitleView?.setStyle(
+                        androidx.media3.ui.CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            android.graphics.Color.BLACK,
+                            null,
+                        ),
+                    )
+                    subtitleView?.setApplyEmbeddedStyles(false)
                     useController = false
                     resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)

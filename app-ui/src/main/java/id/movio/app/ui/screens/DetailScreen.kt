@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -639,10 +640,23 @@ private fun DetailBackdrop(
             .fillMaxWidth()
             .aspectRatio(16f / 9f),
     ) {
+        // Komposisi yang sama dengan hero Beranda: latar buram dari
+        // sampul yang sama memenuhi bingkai, sampul utuh tampil tajam
+        // di depan pada ukuran aslinya.
         PosterImage(
             title = title,
             posterUrl = posterUrl,
             year = year,
+            showMachineText = false,
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(28.dp),
+        )
+        PosterImage(
+            title = title,
+            posterUrl = posterUrl,
+            year = year,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
         // Scrim keluarga token "detail": atas untuk keterbacaan tombol

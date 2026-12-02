@@ -222,7 +222,7 @@ fun BerandaScreen(
                 context = context,
                 deadlineMs = LoadDeadlines.forHome(),
                 resultNotReady = {
-                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller)
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller, RuntimeRecovery.registryRestoreSettled)
                 },
             ) {
                 CatalogRuntime.repository(context).loadHome()
@@ -777,7 +777,7 @@ fun CariScreen(
                 context = context,
                 deadlineMs = LoadDeadlines.forHome(),
                 resultNotReady = {
-                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller)
+                    CatalogReadiness.homeResultNotReady(it, RuntimeRecovery.hasRegistryFiller, RuntimeRecovery.registryRestoreSettled)
                 },
             ) {
                 CatalogRuntime.repository(context).loadHome()

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,11 +67,26 @@ fun BackdropHero(
             .clip(RoundedCornerShape(MovioRadius.Card))
             .background(MovioColors.Bg),
     ) {
+        // Latar: sampul yang sama diburamkan memenuhi bingkai; depan:
+        // sampul utuh pada ketajaman aslinya. Gambar sumber umumnya
+        // potret kecil — meregangkannya memenuhi bingkai lebar membuat
+        // gambar lembek, sedangkan komposisi ini menampilkannya apa
+        // adanya dan tetap sinematik.
         PosterImage(
             title = item.name,
             posterUrl = item.posterUrl,
             year = item.year,
             showMachineText = false,
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(28.dp),
+        )
+        PosterImage(
+            title = item.name,
+            posterUrl = item.posterUrl,
+            year = item.year,
+            showMachineText = false,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
         // Rona ambient palet Poster Mesin pada 12% (token ambient hero).

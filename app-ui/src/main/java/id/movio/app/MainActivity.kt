@@ -85,10 +85,18 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("backupCode")?.let {
             ImportCodeLaunchStore.pending = it
         }
+        // Extra debug "crashNow": picu berhenti mendadak terkendali supaya
+        // pencatatan log insiden bisa dibuktikan ujung-ke-ujung di bangku.
+        if (intent?.getStringExtra("crashNow") == "1") {
+            throw RuntimeException("Berhenti terkendali untuk pembuktian log insiden")
+        }
         val playUrl = intent?.getStringExtra("playUrl") ?: return
         PlayerSession.fixture = FixturePlayRequest(
             title = intent?.getStringExtra("playTitle") ?: "Fixture uji",
             url = playUrl,
+            url2 = intent?.getStringExtra("playUrl2"),
+            subtitleUrl = intent?.getStringExtra("subUrl"),
+            subtitleLang = intent?.getStringExtra("subLang") ?: "Indonesia",
         )
     }
 

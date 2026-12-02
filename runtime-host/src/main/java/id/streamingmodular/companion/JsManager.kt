@@ -51,6 +51,41 @@ class JsManager(private val ctx: Context) {
     val providers = mutableMapOf<String, JsProviderEntry>()
     val bridge = JsHostBridge(this)
     @Volatile private var session: JsSession? = null
+    @Volatile private var restored = false
+    private val restoreLock = Any()
+
+    /** Provider yang pernah diimpor tersimpan sebagai berkas di
+     *  filesDir/js-extensions, tetapi registri di memori hilang bila
+     *  proses :js mati dan lahir kembali. Pulihkan registri dari berkas
+     *  tersimpan pada akses pertama; setiap berkas diverifikasi ulang
+     *  penuh oleh importJs (tanda tangan/pin, dependensi, izin), jadi
+     *  berkas yang berubah sesudah impor tetap ditolak. */
+    private fun ensureRestored() {
+        if (restored) return
+        synchronized(restoreLock) {
+            if (restored) return
+            restored = true
+            val dir = File(ctx.filesDir, "js-extensions")
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".js3") }
+                ?.sortedBy { it.name } ?: return
+            for (stored in files) {
+                try {
+                    // Impor dari salinan sementara: importJs menyalin berkas
+                    // sumber ke tujuannya, dan menyalin berkas ke dirinya
+                    // sendiri bisa merusak isinya.
+                    val tmp = File(ctx.cacheDir, "js-restore-${stored.name}")
+                    stored.copyTo(tmp, overwrite = true)
+                    val report = importJs(tmp, null)
+                    tmp.delete()
+                    if (!report.optBoolean("ok")) {
+                        Log.w("JsManager", "Pemulihan provider JS ditolak untuk ${stored.name}: ${report.optString("error")}")
+                    }
+                } catch (e: Exception) {
+                    Log.w("JsManager", "Pemulihan provider JS gagal untuk ${stored.name}: ${e.message}")
+                }
+            }
+        }
+    }
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -191,6 +226,7 @@ class JsManager(private val ctx: Context) {
     }
 
     fun listProviders(): JSONArray {
+        ensureRestored()
         val out = JSONArray()
         for (p in providers.values) out.put(JSONObject()
             .put("id", p.id).put("kind", "js").put("name", p.meta.optString("name", p.id))
@@ -222,6 +258,7 @@ class JsManager(private val ctx: Context) {
     fun call(providerId: String, method: String, args: JSONObject): JSONObject {
         if (!Keys.JS_BRIDGE_ENABLED) throw CallException(Err.JS_BRIDGE_DISABLED, "Bridge JS nonaktif di build ini (jsBridge=off)")
         if (!JsNative.available) throw CallException(Err.LOAD_FAILED, "libmoviojs.so tidak tersedia di build ini")
+        ensureRestored()
         val entry = providers[providerId] ?: throw CallException(Err.PROVIDER_NOT_FOUND, "Provider JS tidak dikenal: $providerId")
         val argsArr = JSONArray()
         when (method) {

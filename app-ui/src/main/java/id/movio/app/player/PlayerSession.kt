@@ -38,7 +38,15 @@ data class PlayerRequest(
 }
 
 /** Putar langsung satu URL — hanya untuk bangku uji build debug. */
-data class FixturePlayRequest(val title: String, val url: String)
+data class FixturePlayRequest(
+    val title: String,
+    val url: String,
+    /** Kandidat kedua untuk jalur uji dua tautan (extra debug "playUrl2"). */
+    val url2: String? = null,
+    /** Subtitle lunak terpisah untuk jalur uji (extra debug "subUrl"). */
+    val subtitleUrl: String? = null,
+    val subtitleLang: String = "Indonesia",
+)
 
 object PlayerSession {
     @Volatile var request: PlayerRequest? = null

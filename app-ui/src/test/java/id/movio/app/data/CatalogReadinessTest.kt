@@ -33,6 +33,26 @@ class CatalogReadinessTest {
     }
 
     @Test
+    fun `beranda kosong sebelum pemulihan registry dinilai adalah belum siap`() {
+        // Temuan HP: layar "belum ada sumber" berkedip sebelum isi
+        // datang karena kosongnya dibaca sebelum pemulihan registry
+        // sempat dinilai. Selama penilaian belum selesai, kosong belum
+        // boleh diterbitkan — ada pengisi atau tidak.
+        val empty = HomeOutcome(emptyList(), emptyList(), noProviders = true)
+        assertTrue(
+            CatalogReadiness.homeResultNotReady(empty, seedAvailable = false, restoreSettled = false),
+        )
+        assertTrue(
+            CatalogReadiness.homeResultNotReady(empty, seedAvailable = true, restoreSettled = false),
+        )
+        // Sesudah penilaian selesai dan memang tidak ada pengisi,
+        // kosong adalah keadaan akhir yang sah.
+        assertFalse(
+            CatalogReadiness.homeResultNotReady(empty, seedAvailable = false, restoreSettled = true),
+        )
+    }
+
+    @Test
     fun `beranda semua gagal karena runtime belum terhubung adalah belum siap`() {
         val outcome = HomeOutcome(
             rails = emptyList(),

@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 object BenchSeed {
     private const val TAG = "MovioBenchSeed"
     private const val ASSET_DIR = "providers"
-    private val ASSET_FILES = listOf("Dubbindo.cs3", "Samehadaku.cs3", "Otakudesu.cs3")
+    private val ASSET_FILES = listOf("Dubbindo.cs3", "Samehadaku.cs3", "Otakudesu.cs3", "Anichin.cs3", "Kuramanime.cs3")
 
     @Volatile private var running = false
 

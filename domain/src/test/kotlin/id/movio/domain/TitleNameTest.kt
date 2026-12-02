@@ -131,6 +131,16 @@ class LanguageNamesTest {
     }
 
     @Test
+    fun `tag gabungan dari pemutar media tetap terbaca bahasanya`() {
+        // Media3 melaporkan trek Indonesia sebagai "ms-ind"; trek dengan
+        // akhiran wilayah tidak boleh jatuh ke "Tidak diketahui".
+        assertEquals("Indonesia", LanguageNames.displayName("ms-ind"))
+        assertEquals("Indonesia", LanguageNames.displayName("in"))
+        assertEquals("Inggris", LanguageNames.displayName("en-US"))
+        assertEquals("Indonesia", LanguageNames.displayName("id_ID"))
+    }
+
+    @Test
     fun `nama bebas dari provider dipetakan juga`() {
         assertEquals("Indonesia", LanguageNames.displayName("Indonesian"))
         assertEquals("Inggris", LanguageNames.displayName("English"))

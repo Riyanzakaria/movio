@@ -1,6 +1,7 @@
 package id.movio.app.data
 
 import android.content.Context
+import id.movio.domain.IncidentKind
 import java.io.File
 
 /**
@@ -112,6 +113,7 @@ object LibraryDatabase {
                 }.getOrNull()
                 if (restored != null) {
                     setNotice(context, NOTICE_RESTORED_FROM_BACKUP)
+                    recordRecovery(context, restored = true, trigger = "Tajuk berkas basis data tidak lagi dikenali sebagai SQLite.")
                     refreshBackup(restored, dbFile, bakFile)
                     return restored
                 }
@@ -119,6 +121,7 @@ object LibraryDatabase {
             }
             val fresh = openChecked(context)
             setNotice(context, NOTICE_STARTED_FRESH)
+            recordRecovery(context, restored = false, trigger = "Tajuk berkas basis data tidak lagi dikenali sebagai SQLite dan cadangan tidak bisa dipakai.")
             refreshBackup(fresh, dbFile, bakFile)
             return fresh
         }
@@ -138,6 +141,7 @@ object LibraryDatabase {
                 }.getOrNull()
                 if (restored != null) {
                     setNotice(context, NOTICE_RESTORED_FROM_BACKUP)
+                    recordRecovery(context, restored = true, trigger = "Basis data gagal dibuka atau gagal pemeriksaan utuh: ${firstFailure.javaClass.simpleName}.")
                     refreshBackup(restored, dbFile, bakFile)
                     return restored
                 }
@@ -145,9 +149,25 @@ object LibraryDatabase {
             }
             val fresh = openChecked(context)
             setNotice(context, NOTICE_STARTED_FRESH)
+            recordRecovery(context, restored = false, trigger = "Basis data gagal dibuka atau gagal pemeriksaan utuh: ${firstFailure.javaClass.simpleName}; cadangan juga tidak bisa dipakai.")
             refreshBackup(fresh, dbFile, bakFile)
             return fresh
         }
+    }
+
+    /**
+     * Catatan log insiden untuk setiap pemakaian jalur pemulihan.
+     * Murni pencatatan di samping pemberitahuan pengguna yang sudah
+     * ada — tidak mengubah jalur buka, pulih, atau cadangan sedikit pun.
+     */
+    private fun recordRecovery(context: Context, restored: Boolean, trigger: String) {
+        IncidentLog.record(
+            context,
+            IncidentKind.DATABASE_RECOVERY,
+            if (restored) "Data perpustakaan dipulihkan dari cadangan"
+            else "Perpustakaan dimulai dari kosong",
+            trigger,
+        )
     }
 
     /** Buka dan buktikan sehat lewat pemeriksaan utuh SQLite. */

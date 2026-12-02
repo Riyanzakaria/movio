@@ -103,6 +103,7 @@ fun PosterImage(
     showMachineText: Boolean = true,
     forceCrop: Boolean = false,
     onRatioKnown: ((Float) -> Unit)? = null,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     var attempt by remember(posterUrl) { mutableIntStateOf(0) }
     var retryPending by remember(posterUrl) { mutableStateOf(false) }
@@ -122,9 +123,18 @@ fun PosterImage(
         )
         if (posterUrl != null && !gaveUp) {
             val context = LocalContext.current
-            val request = remember(posterUrl, attempt) {
-                ImageRequest.Builder(context)
-                    .data(posterUrl)
+            // Percobaan pertama memakai varian terbesar dari alamat
+            // berpola ukuran kecil bila ada; kegagalannya jatuh ke
+            // alamat asal pada percobaan berikutnya, jadi sampul tidak
+            // pernah hilang hanya karena varian besar tidak disimpan
+            // situs sumbernya.
+            val effectiveUrl = if (attempt == 0) {
+                id.movio.app.data.PosterRequests.upgradedUrl(posterUrl) ?: posterUrl
+            } else {
+                posterUrl
+            }
+            val request = remember(effectiveUrl, attempt) {
+                id.movio.app.data.PosterRequests.builder(context, effectiveUrl)
                     .crossfade(true)
                     .build()
             }
@@ -155,7 +165,7 @@ fun PosterImage(
                     Image(
                         painter = painter,
                         contentDescription = title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = contentScale,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },

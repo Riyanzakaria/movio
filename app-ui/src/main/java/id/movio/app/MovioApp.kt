@@ -63,6 +63,7 @@ import id.movio.app.ui.screens.DetailScreen
 import id.movio.app.ui.screens.ImporKodeScreen
 import id.movio.app.ui.screens.KodeCadanganScreen
 import id.movio.app.ui.screens.KoleksiScreen
+import id.movio.app.ui.screens.LogInsidenScreen
 import id.movio.app.ui.screens.PengaturanScreen
 import id.movio.app.ui.screens.ProfilScreen
 import id.movio.app.ui.screens.TemanRoomScreen
@@ -93,6 +94,7 @@ private const val ROUTE_PROFIL = "profil"
 private const val ROUTE_KODE_CADANGAN = "kode-cadangan"
 private const val ROUTE_IMPOR_KODE = "impor-kode"
 private const val ROUTE_TEMAN_ROOM = "teman-room"
+private const val ROUTE_LOG_INSIDEN = "log-insiden"
 private const val ROUTE_PLAYER = "player"
 private const val ROUTE_PROVIDER_DETAIL = "provider-detail/{providerId}"
 private const val ROUTE_DETAIL = "detail/{providerId}/{url}/{title}/{poster}"
@@ -451,6 +453,12 @@ fun MovioApp() {
                             onBack = { navController.popBackStack() },
                             onOpenExport = { navController.navigate(ROUTE_KODE_CADANGAN) },
                             onOpenImport = { navController.navigate(ROUTE_IMPOR_KODE) },
+                            onOpenIncidentLog = { navController.navigate(ROUTE_LOG_INSIDEN) },
+                        )
+                    }
+                    composable(ROUTE_LOG_INSIDEN) {
+                        LogInsidenScreen(
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(ROUTE_PROFIL) {

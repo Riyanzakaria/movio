@@ -100,9 +100,10 @@ private fun NavRow(label: String, onClick: () -> Unit) {
  * Pengaturan: bar kembali chevron + judul, label seksi huruf besar, baris
  * berpenyekat. Hanya baris yang fiturnya nyata yang dibangun — saklar
  * konten dewasa, ringkasan filter katalog, seksi Data & cadangan
- * (ekspor/impor kode cadangan profil lokal), dan seksi Tentang (versi
- * dari PackageManager, lisensi proyek). Baris kualitas/subtitle bawaan
- * belum tersedia, jadi tidak ditampilkan di sini.
+ * (ekspor/impor kode cadangan profil lokal), seksi Bantuan (log insiden
+ * lokal), dan seksi Tentang (versi dari PackageManager, lisensi proyek).
+ * Baris kualitas/subtitle bawaan belum tersedia, jadi tidak ditampilkan
+ * di sini.
  */
 @Composable
 fun PengaturanScreen(
@@ -111,6 +112,7 @@ fun PengaturanScreen(
     onBack: () -> Unit,
     onOpenExport: () -> Unit,
     onOpenImport: () -> Unit,
+    onOpenIncidentLog: () -> Unit,
 ) {
     val context = LocalContext.current
     val versionName = remember {
@@ -217,6 +219,18 @@ fun PengaturanScreen(
         HorizontalDivider(color = MovioColors.Line)
         NavRow(label = "Impor Kode Cadangan", onClick = onOpenImport)
         HorizontalDivider(color = MovioColors.Line)
+
+        Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
+        SectionLabel("Bantuan")
+        Spacer(modifier = Modifier.height(MovioSpacing.Sm))
+        HorizontalDivider(color = MovioColors.Line)
+        NavRow(label = "Log insiden", onClick = onOpenIncidentLog)
+        HorizontalDivider(color = MovioColors.Line)
+        Text(
+            text = "Catatan kejadian penting di perangkat ini — aplikasi berhenti, pemulihan data — tersimpan hanya di perangkat dan tidak pernah dikirim ke mana pun.",
+            style = MovioType.Caption,
+            color = MovioColors.TextSecondary,
+        )
 
         Spacer(modifier = Modifier.height(MovioSpacing.Xxl))
         SectionLabel("Tentang")

@@ -103,6 +103,16 @@ import kotlinx.coroutines.launch
 private const val TAG_START = "MovioStart"
 private const val TAG_PLAYER = "MovioPlayer"
 
+// Batas muat pemutar: pemuatan tidak boleh menggantung tanpa batas.
+// Satu kandidat yang tidak menghasilkan frame pertama dalam batas ini
+// dianggap gagal dan mesin beralih seperti pada galat putar biasa;
+// seluruh rangkaian percobaan satu niat putar juga berbatas total.
+private const val STALL_FIRST_FRAME_MS = 30_000L
+private const val STALL_TOTAL_LOAD_MS = 120_000L
+// Sesudah frame pertama, buffer yang membeku tanpa progres apa pun
+// selama batas ini juga dianggap gagal, bukan ditunggu selamanya.
+private const val STALL_REBUFFER_MS = 60_000L
+
 private sealed interface PlayPhase {
     data object Resolving : PlayPhase
     data object Playing : PlayPhase
@@ -116,6 +126,8 @@ private class EngineState {
     var candidateIndex: Int = 0
     var triedSources: MutableSet<String> = mutableSetOf()
     var tapStartedAtMs: Long = 0L
+    var candidateStartedAtMs: Long = 0L
+    var sequenceStartedAtMs: Long = 0L
     var firstFrameAtMs: Long = 0L
     var rebufferedAfterFirstFrame: Boolean = false
     var stabilityLogged: Boolean = false
@@ -197,7 +209,6 @@ fun PlayerScreen(onBack: () -> Unit) {
     // episode berjalan, dan nomor episode sumber yang sedang aktif
     // (berubah saat ganti sumber menyesuaikan penomoran sumber tujuan).
     var taste by remember { mutableStateOf<ResolvedTaste?>(null) }
-    var persistentResumeMs by remember { mutableLongStateOf(0L) }
     var qualityTouched by remember { mutableStateOf(false) }
     var saveNoteShown by remember { mutableStateOf(false) }
     var currentNumbers by remember { mutableStateOf(request?.episodeNumbers ?: emptyList()) }
@@ -217,20 +228,17 @@ fun PlayerScreen(onBack: () -> Unit) {
     val hasNext = episodeIndex >= 0 && episodeIndex + 1 < episodes.size
     val hasPrev = episodeIndex > 0
     val positionKey = PlayerSession.positions.key(title, if (episodeIndex >= 0) episodeIndex else null, currentData)
-    val resumeMs = if (fixture != null) 0L else PlayerSession.positions.get(positionKey)
-    // Resume efektif: sesi berjalan lebih dulu (paling segar), lalu
-    // posisi persisten perpustakaan — yang selamat dari proses mati.
-    val effectiveResumeMs = if (resumeMs > 0L) resumeMs else persistentResumeMs
 
-    // Selera teringat + posisi persisten episode ini, dibaca ulang tiap
-    // pindah episode: keduanya keputusan perpustakaan, bukan tebakan UI.
+    // Selera teringat episode ini, dibaca ulang tiap pindah episode:
+    // keputusan perpustakaan, bukan tebakan UI. Posisi resume TIDAK
+    // dibaca di sini — ia dibaca di dalam coroutine tepat sebelum
+    // resolusi putar dimulai (lihat beginPlayback), karena bacaan
+    // yang tiba sesudah putar terlanjur dimulai tidak pernah
+    // diterapkan dan putar selalu mulai dari awal.
     LaunchedEffect(request?.titleKey, episodeIndex) {
         if (fixture != null || request == null) return@LaunchedEffect
         val req = request
         taste = LibraryRuntime.read(context) { it.resolveTaste(req.titleKey, req.seriesKey, req.kind) }
-        persistentResumeMs = LibraryRuntime.read(context) {
-            it.resumePositionMs(req.titleKey, currentNumbers.getOrNull(episodeIndex), episodeIndex)
-        }
     }
 
     /**
@@ -337,6 +345,7 @@ fun PlayerScreen(onBack: () -> Unit) {
     fun playCandidate(index: Int, resume: Long) {
         val link = engine.candidates.getOrNull(index) ?: return
         engine.candidateIndex = index
+        engine.candidateStartedAtMs = SystemClock.elapsedRealtime()
         engine.firstFrameAtMs = 0L
         engine.rebufferedAfterFirstFrame = false
         engine.stabilityLogged = false
@@ -410,6 +419,10 @@ fun PlayerScreen(onBack: () -> Unit) {
      * yang dicatat ke ingatan selera.
      */
     fun switchToSibling(sibling: SourceTitle, resume: Long, explicit: Boolean) {
+        // Pilihan eksplisit pengguna = niat putar baru: jam rangkaian
+        // muat dimulai lagi. Peralihan otomatis dari jalur gagal tidak
+        // menggeser batas total.
+        if (explicit) engine.sequenceStartedAtMs = SystemClock.elapsedRealtime()
         scope.launch {
             try {
                 val repo = CatalogRuntime.repository(context)
@@ -460,12 +473,15 @@ fun PlayerScreen(onBack: () -> Unit) {
         }
     }
 
-    fun fallback(error: PlaybackException) {
-        Log.w(TAG_PLAYER, "galat putar: ${error.errorCodeName} kandidat=${engine.candidateIndex}")
+    fun advanceAfterFailure(slow: Boolean) {
         savePosition()
         val nextIndex = engine.candidateIndex + 1
         if (nextIndex < engine.candidates.size) {
-            note = "Tautan bermasalah — mencoba tautan lain dari sumber yang sama."
+            note = if (slow) {
+                "Tautan terlalu lambat — mencoba tautan lain dari sumber yang sama."
+            } else {
+                "Tautan bermasalah — mencoba tautan lain dari sumber yang sama."
+            }
             playCandidate(nextIndex, positionMs)
             return
         }
@@ -476,10 +492,31 @@ fun PlayerScreen(onBack: () -> Unit) {
         if (nextSibling != null) {
             note = "Sumber ini gagal — beralih ke ${nextSibling.providerName}."
             switchToSibling(nextSibling, positionMs, explicit = false)
+        } else if (slow) {
+            phase = PlayPhase.Failed(
+                "Sumber ini terlalu lambat untuk diputar. Coba lagi sebentar lagi, atau pilih sumber lain dari halaman detail.",
+            )
         } else {
             phase = PlayPhase.Failed("Semua tautan dari sumber yang tersedia gagal diputar.")
         }
     }
+
+    fun fallback(error: PlaybackException) {
+        Log.w(TAG_PLAYER, "galat putar: ${error.errorCodeName} kandidat=${engine.candidateIndex}")
+        advanceAfterFailure(slow = false)
+    }
+
+    /**
+     * Batas waktu muat tercapai: kandidat ini tidak menghasilkan frame
+     * atau progres apa pun dalam batasnya. Perlakuannya sama persis
+     * dengan galat putar — beralih kandidat, lalu sumber, lalu gagal
+     * terminal — supaya keadaan "memuat" selalu punya ujung.
+     */
+    fun stallTimeout() {
+        Log.w(TAG_PLAYER, "batas waktu muat tercapai kandidat=${engine.candidateIndex}")
+        advanceAfterFailure(slow = true)
+    }
+
 
     fun playEpisodeAt(index: Int) {
         val ep = episodes.getOrNull(index) ?: return
@@ -489,6 +526,7 @@ fun PlayerScreen(onBack: () -> Unit) {
         ended = false
         countdown = null
         engine.tapStartedAtMs = SystemClock.elapsedRealtime()
+        engine.sequenceStartedAtMs = engine.tapStartedAtMs
         // Episode tujuan bisa punya posisi persistennya sendiri (pernah
         // ditonton sebagian sebelumnya): mulai dari sana, bukan dari 0.
         scope.launch {
@@ -505,20 +543,44 @@ fun PlayerScreen(onBack: () -> Unit) {
 
     fun beginPlayback() {
         engine.tapStartedAtMs = SystemClock.elapsedRealtime()
+        engine.sequenceStartedAtMs = engine.tapStartedAtMs
         engine.triedSources = mutableSetOf(providerId)
         ended = false
         countdown = null
         if (!AppSettings.playerCoachSeen(context)) coachVisible = true
         if (fixture != null) {
             val link = StreamLink(name = "Fixture", source = "Fixture lokal", url = fixture.url)
-            engine.candidates = listOf(link)
+            val link2 = fixture.url2?.let {
+                StreamLink(name = "Fixture 2", source = "Fixture lokal", url = it)
+            }
+            engine.candidates = listOfNotNull(link, link2)
             engine.sourceName = "Fixture lokal"
-            resolved = ResolvedStreams(listOf(link), emptyList(), providerOk = true)
+            val fixtureSubs = fixture.subtitleUrl
+                ?.let { listOf(SubtitleTrack(lang = fixture.subtitleLang, url = it)) }
+                ?: emptyList()
+            resolved = ResolvedStreams(listOf(link), fixtureSubs, providerOk = true)
             playCandidate(0, 0L)
             return
         }
         engine.sourceName = providerName
-        resolveAndPlay(providerId, currentData, effectiveResumeMs)
+        // Posisi resume dibaca TEPAT SEBELUM resolusi, di dalam
+        // coroutine: ingatan sesi berjalan lebih dulu (paling segar),
+        // lalu posisi persisten perpustakaan yang selamat dari proses
+        // mati. Membacanya sebagai nilai komposisi terbukti selalu
+        // kalah balapan — putar dimulai sebelum bacaan basis data
+        // tiba, dan posisi tersimpan tidak pernah diterapkan.
+        val req = request ?: return
+        scope.launch {
+            val sessionMs = PlayerSession.positions.get(positionKey)
+            val resume = if (sessionMs > 0L) {
+                sessionMs
+            } else {
+                LibraryRuntime.read(context) {
+                    it.resumePositionMs(req.titleKey, currentNumbers.getOrNull(episodeIndex), episodeIndex)
+                }
+            }
+            resolveAndPlay(providerId, currentData, resume)
+        }
     }
 
     // Masuk pemutar = langsung memutar: resolusi berjalan di dalam
@@ -568,6 +630,26 @@ fun PlayerScreen(onBack: () -> Unit) {
             }
             override fun onTracksChanged(tracks: Tracks) {
                 audioOptions = extractAudioOptions(tracks)
+                // Catat trek audio yang BENAR-BENAR terpilih sesudah setiap
+                // perubahan (termasuk sesudah pengguna mengganti trek) —
+                // bukti efektif dari mesin pemutar, bukan dari sorotan UI.
+                val aktif = audioOptions.firstOrNull { it.group.isTrackSelected(it.trackIndex) }
+                Log.i(
+                    TAG_PLAYER,
+                    "trek-audio pilihan=${audioOptions.size} aktif=${aktif?.label ?: "bawaan"}",
+                )
+                var teksJumlah = 0
+                var teksAktif: String? = null
+                for (group in tracks.groups) {
+                    if (group.type != C.TRACK_TYPE_TEXT) continue
+                    for (i in 0 until group.length) {
+                        teksJumlah++
+                        if (group.isTrackSelected(i)) {
+                            teksAktif = group.getTrackFormat(i).label ?: group.getTrackFormat(i).language ?: "tanpa label"
+                        }
+                    }
+                }
+                Log.i(TAG_PLAYER, "trek-teks jumlah=$teksJumlah aktif=${teksAktif ?: "tidak ada"}")
             }
         }
         player.addListener(listener)
@@ -615,6 +697,50 @@ fun PlayerScreen(onBack: () -> Unit) {
             if (isBuffering) slowSource = true
         } else {
             slowSource = false
+        }
+    }
+
+    // Penjaga batas muat: keadaan memuat tidak boleh menggantung tanpa
+    // ujung. Sebelum frame pertama, kandidat yang melewati batasnya
+    // diperlakukan sebagai gagal (beralih/gagal terminal lewat jalur
+    // yang sama dengan galat putar), dan seluruh rangkaian satu niat
+    // putar berbatas total. Sesudah frame pertama, buffer yang membeku
+    // tanpa progres posisi/buffer apa pun melewati batasnya juga
+    // diperlakukan sebagai gagal. Banner "Sumber lambat" tetap keadaan
+    // antara yang muncul jauh sebelum batas-batas ini tercapai.
+    LaunchedEffect(phase) {
+        if (phase != PlayPhase.Playing) return@LaunchedEffect
+        var lastPos = -1L
+        var lastBuf = -1L
+        var lastProgressAt = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(1_000)
+            if (phase != PlayPhase.Playing) break
+            val now = SystemClock.elapsedRealtime()
+            if (engine.firstFrameAtMs == 0L) {
+                if (engine.sequenceStartedAtMs > 0 && now - engine.sequenceStartedAtMs > STALL_TOTAL_LOAD_MS) {
+                    Log.w(TAG_PLAYER, "batas total muat tercapai")
+                    phase = PlayPhase.Failed(
+                        "Sumber ini terlalu lambat untuk diputar. Coba lagi sebentar lagi, atau pilih sumber lain dari halaman detail.",
+                    )
+                    break
+                }
+                if (engine.candidateStartedAtMs > 0 && now - engine.candidateStartedAtMs > STALL_FIRST_FRAME_MS) {
+                    stallTimeout()
+                }
+            } else {
+                val pos = player.currentPosition
+                val buf = player.bufferedPosition
+                if (pos != lastPos || buf != lastBuf) {
+                    lastPos = pos
+                    lastBuf = buf
+                    lastProgressAt = now
+                }
+                if (isBuffering && now - lastProgressAt > STALL_REBUFFER_MS) {
+                    stallTimeout()
+                    lastProgressAt = now
+                }
+            }
         }
     }
 

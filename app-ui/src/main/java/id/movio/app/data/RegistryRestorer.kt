@@ -16,6 +16,7 @@ object RegistryRestorer {
     fun hasEnabledArtifacts(context: Context): Boolean = runCatching {
         val any = LibraryDatabase.registryStore(context).artifacts().any { it.enabled }
         if (any) id.movio.app.runtime.RuntimeRecovery.registryFillerPresent = true
+        id.movio.app.runtime.RuntimeRecovery.registryRestoreSettled = true
         any
     }.getOrDefault(false)
 
@@ -30,6 +31,9 @@ object RegistryRestorer {
             if (store.artifacts().any { it.enabled }) {
                 id.movio.app.runtime.RuntimeRecovery.registryFillerPresent = true
             }
+            // Ingatan permanen sudah dibaca proses ini: mulai sekarang
+            // katalog kosong berarti memang kosong, bukan belum pulih.
+            id.movio.app.runtime.RuntimeRecovery.registryRestoreSettled = true
             val repo = RegistryRepository(store, HttpCompanionClient(token))
             runCatching { repo.restoreIfNeeded() }.getOrDefault(false)
         }

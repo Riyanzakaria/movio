@@ -2,6 +2,7 @@ package id.movio.app.data
 
 import android.content.Context
 import id.movio.app.BuildConfig
+import id.movio.domain.IncidentKind
 import id.movio.app.runtime.RuntimePrefs
 import id.movio.companionclient.CompanionNotConnectedException
 
@@ -84,6 +85,12 @@ object BootstrapRunner {
             else -> {
                 outcome.note?.let { SeedState.markNote(context, it) }
                 installBundledCoreIfNeeded(context)
+                IncidentLog.record(
+                    context,
+                    IncidentKind.SEED_FALLBACK,
+                    "Daftar awal belum terjangkau; aplikasi memakai inti terbundel dulu",
+                    outcome.note ?: "",
+                )
                 if (store.artifacts().isNotEmpty()) {
                     // Aplikasi terisi dari inti terbundel; daftar awal tetap
                     // dicoba lagi pada buka berikutnya sampai berhasil.
