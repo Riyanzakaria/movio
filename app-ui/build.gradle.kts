@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     // AGP 9: Kotlin bawaan AGP; yang ditambahkan hanya plugin compiler Compose.
@@ -9,7 +11,11 @@ plugins {
 // MOVIO_SIGNING_PROPS. Isi berkas: storeFile, storePassword, keyAlias,
 // keyPassword. Tanpa berkas itu build rilis tetap terakit (tak
 // bertanda tangan) — kunci rilis tidak pernah disimpan di dalam repo.
-val movioSigningProps = java.util.Properties().apply {
+// CATATAN: Properties dirujuk lewat import eksplisit di atas, BUKAN nama
+// penuh java.util.Properties — di skrip Kotlin DSL, aksesor ekstensi
+// `java` dari plugin Java membayangi paket java.* sehingga nama penuh
+// gagal dikompilasi ("Unresolved reference 'util'").
+val movioSigningProps = Properties().apply {
     val path = providers.gradleProperty("movioSigningProps").orNull
         ?: System.getenv("MOVIO_SIGNING_PROPS")
     if (path != null) {
@@ -59,7 +65,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 penuh: susut + obfuskasi. Aturan nama yang dipertahankan
+            // ada di proguard-rules.pro (permukaan plugin & jembatan JNI
+            // adalah kontrak nama runtime — lihat dok. 65).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             if (movioHasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -111,8 +125,15 @@ android {
 // Satu-satunya salinan anotasi JetBrains yang boleh ada di classpath akhir
 // adalah org.jetbrains:annotations yang baru; annotations-java5 lama
 // (dibawa salah satu dependensi runtime) menduplikat kelas yang sama persis.
+// kotlin-stdlib-jdk7/jdk8 juga disingkirkan: sejak Kotlin 1.8 keduanya
+// artefak penerus kosong yang isinya sudah melebur ke kotlin-stdlib, dan
+// simpul constraint warisan 1.8.0-nya merusak serialisasi hasil resolusi
+// graf runtime rilis di Gradle 9.3.1 (collect*ReleaseDependencies mati
+// dengan "Corrupt serialized resolution result"). Lihat dok. 65.
 configurations.configureEach {
     exclude(group = "org.jetbrains", module = "annotations-java5")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
 }
 
 dependencies {
