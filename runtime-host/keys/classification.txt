@@ -26,3 +26,6 @@ b109d53d76a5b760480aa32144e2be3335460b266a6b879af87be1809c18c96d access=public a
 # --- Samehadaku v29: putar terbukti tanpa masuk.
 33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e access=public authorization=public-repository rights=unknown
 407b0f96be826f19a3f1a4f413e1ef7a803d7cd4a44b91b4faec92a140835acb access=public authorization=public-repository rights=unknown
+# cloudx/Kawanfilm v1 (seed; dok. 66: rantai penuh di bangku + byte segmen TS terverifikasi 206)
+14c75385d59c31b513a6d225f08f1926dd873445fc4ce751d95223e5a8b021fe access=public authorization=public-repository rights=unknown
+d11ed28a107909067fbceddd72d1b93a684f45283e4480fda679e8c92bc66054 access=public authorization=public-repository rights=unknown

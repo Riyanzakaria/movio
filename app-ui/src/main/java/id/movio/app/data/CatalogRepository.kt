@@ -162,6 +162,12 @@ class CatalogRepository(
         val body = client.callJson(providerId, "load", mapOf("url" to url))
         val d = body.optJSONObject("detail")
             ?: throw CompanionCallException("EMPTY_DETAIL", "Sumber tidak mengembalikan detail judul ini.")
+        // Pertahanan lapis kedua keluarga HP-4: halaman chrome situs
+        // (mis. tembok login) yang ter-parse jadi "detail" bukan judul
+        // tontonan dan tidak boleh dibuka sebagai Detail.
+        if (ContentFilter.isRejectedTitle(d.optString("name"))) {
+            throw CompanionCallException("NON_CONTENT", "Halaman ini bukan judul tontonan, jadi tidak bisa dibuka.")
+        }
         val episodes = mutableListOf<EpisodeData>()
         d.optJSONArray("episodes")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -319,6 +325,9 @@ class CatalogRepository(
         val out = mutableListOf<SourceTitle>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
+            // Gerbang gabungan keluarga HP-4: label navigasi situs yang
+            // ter-parse jadi judul tidak pernah naik jadi kartu.
+            if (!ContentFilter.isContentTitle(o.optString("name"), o.optString("url"), p.name)) continue
             out += SourceTitle(
                 providerId = p.id,
                 providerName = p.name,
