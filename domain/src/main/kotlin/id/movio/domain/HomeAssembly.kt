@@ -53,7 +53,8 @@ data class HomeSectionSpec(
     val items: List<HomeCardItem>,
 )
 
-private const val DEFAULT_RAIL_CAP = 18
+private const val COMBINED_RAIL_CAP = 15
+private const val DEFAULT_RAIL_CAP = 12
 
 data class HomeHeroSlide(
     val card: HomeCardItem,
@@ -77,7 +78,7 @@ data class HomeAssemblyResult(
 object HomeTitleNormalizer {
 
     private val trailingEpisodeRegex = Regex(
-        """(?i)\s*(?:[-—–:|/]\s*)?(?:\bepisode\b|\bep\.?)\s*(\d{1,4})(?:\s*[-–~]\s*(\d{1,4}))?(?:\s*(?:sub(?:title)?\s*indo(?:nesia)?|dub(?:bing)?\s*indo(?:nesia)?|tamat|end|ova|batch|raw))*\s*$""",
+        """(?i)\s*(?:[-—–:|/]\s*)?(?:\bepisode\b|\bep\.?)\s*(\d{1,4})(?:\s*(?:[-–~&,/]|sd|s\.d\.?)\s*\d{1,4})*(?:\s*(?:sub(?:title)?\s*indo(?:nesia)?|dub(?:bing)?\s*indo(?:nesia)?|indonesia|indo|tamat|end|ova|batch|raw))*\s*$""",
     )
     private val inlineEpisodeRegex = Regex(
         """(?i)\b(?:episode|ep\.?)\s*(\d{1,4})\b""",
@@ -89,8 +90,16 @@ object HomeTitleNormalizer {
         """(?i)\b(dub\s*indo|dubbing\s*indonesia|dub\s*indonesia|dubbed|sulih\s*suara)\b""",
     )
     private val bracketReleaseTag = Regex(
-        """(?i)\[(?:batch|tamat|end|ova|ona|raw|sub\s*indo|dub\s*indo|bd|uncensored)]""",
+        """(?i)\[(?:batch|tamat|end|ova|ona|raw|sub\s*indo|dub\s*indo|indonesia|bd|uncensored)]""",
     )
+    private val trailingYearParenRegex = Regex(
+        """\s*[\[(]\s*(?:19|20)\d{2}\s*[])]\s*$""",
+    )
+    private val trailingSeasonRegex = Regex(
+        """(?i)\s*(?:[-—–:|/]\s*)?(?:\b(?:season|musim)\s*\d{1,2}\b|\bS0?\d{1,2}\b)\s*$""",
+    )
+    private val missingSpaceAfterApostropheS = Regex("""(?<='s)(?=[A-Z])""")
+    private val trailingEpisodeLangRegex = Regex("""(?i)\bindonesia\b""")
     private val multiSpace = Regex("\\s+")
 
     data class ParsedCardText(
@@ -101,14 +110,16 @@ object HomeTitleNormalizer {
     )
 
     fun parse(raw: String, providerLang: String = "", sectionHint: String = ""): ParsedCardText {
-        val trimmed = raw.trim()
+        val trimmed = raw.trim().replace(missingSpaceAfterApostropheS, " ")
+        val trailingEpMatch = trailingEpisodeRegex.find(trimmed)
         val hasDub = dubMarker.containsMatchIn(trimmed) || dubMarker.containsMatchIn(sectionHint)
         val hasSub = !hasDub && (
             subMarker.containsMatchIn(trimmed) ||
+                (trailingEpMatch != null && trailingEpisodeLangRegex.containsMatchIn(trailingEpMatch.value)) ||
                 (providerLang.equals("id", ignoreCase = true) && inlineEpisodeRegex.containsMatchIn(trimmed))
             )
 
-        val epNumber = trailingEpisodeRegex.find(trimmed)?.groupValues?.getOrNull(1)
+        val epNumber = trailingEpMatch?.groupValues?.getOrNull(1)
             ?: inlineEpisodeRegex.find(trimmed)?.groupValues?.getOrNull(1)
 
         val withoutMarkers = trimmed
@@ -118,9 +129,22 @@ object HomeTitleNormalizer {
             .replace(multiSpace, " ")
             .trim()
         val withoutTrailingEp = withoutMarkers.replace(trailingEpisodeRegex, "").trim()
-        val cleaned = TitleNameCleaner.clean(withoutTrailingEp).name
-            .replace(multiSpace, " ")
-            .trim('-', '—', '–', ':', '|', '/', ' ')
+        var candidate = TitleNameCleaner.clean(withoutTrailingEp).name
+        // Buang tahun dalam kurung & embel-embel Season N tanpa subjudul dari kartu tampilan.
+        var previous: String
+        do {
+            previous = candidate
+            candidate = candidate
+                .replace(trailingYearParenRegex, "")
+                .replace(trailingSeasonRegex, "")
+                .replace(multiSpace, " ")
+                .trim('-', '—', '–', ':', '|', '/', ' ')
+            candidate = TitleNameCleaner.clean(candidate).name
+                .replace(multiSpace, " ")
+                .trim('-', '—', '–', ':', '|', '/', ' ')
+        } while (candidate != previous && candidate.isNotBlank())
+
+        val cleaned = candidate
             .ifBlank { TitleNameCleaner.clean(withoutMarkers).name }
             .ifBlank { TitleNameCleaner.clean(trimmed).name }
 
@@ -193,6 +217,23 @@ object HomeAssembler {
         "terbaik",
     )
 
+    fun isDonghuaSource(item: SourceTitle): Boolean =
+        item.providerName.equals("Anichin", ignoreCase = true) ||
+            item.genres.any { it.contains("donghua", ignoreCase = true) }
+
+    fun matchesChip(item: SourceTitle, chip: HomeChipSelection): Boolean {
+        val donghua = isDonghuaSource(item)
+        return when (chip) {
+            HomeChipSelection.ALL -> true
+            HomeChipSelection.ANIME -> item.kind == TitleKind.ANIME && !donghua
+            HomeChipSelection.DONGHUA -> donghua
+            HomeChipSelection.FILM -> item.kind == TitleKind.MOVIE
+            HomeChipSelection.SERIES -> item.kind == TitleKind.SERIES
+            HomeChipSelection.DRAMA_ASIA -> item.kind == TitleKind.ASIAN_DRAMA
+            HomeChipSelection.CARTOON -> item.kind == TitleKind.CARTOON && !donghua
+        }
+    }
+
     fun chipMatches(card: HomeCardItem, chip: HomeChipSelection): Boolean = when (chip) {
         HomeChipSelection.ALL -> true
         HomeChipSelection.ANIME -> card.primary.kind == TitleKind.ANIME && !card.isDonghua
@@ -238,14 +279,18 @@ object HomeAssembler {
         tmdbBackdropsByTitleKey: Map<String, String> = emptyMap(),
         tmdbGenresByTitleKey: Map<String, List<String>> = emptyMap(),
         tmdbVoteByTitleKey: Map<String, Double> = emptyMap(),
-        heroLimit: Int = 4,
+        heroLimit: Int = 3,
     ): HomeAssemblyResult {
-        // 1. Kumpulkan statistik global dari seluruh rail terfilter dasar (bahasa + dewasa)
+        // 1. Kumpulkan statistik global dari seluruh rail terfilter dasar (bahasa + dewasa + provider)
         //    agar chip kategori dan daftar genre tetap konsisten di layar.
         val baseRails = rails.mapNotNull { rail ->
+            if (filter.hiddenHomeProviderIds.isNotEmpty() && rail.providerId in filter.hiddenHomeProviderIds) {
+                return@mapNotNull null
+            }
             val filtered = rail.items.filter { item ->
                 (filter.showAdult || !item.isAdult) &&
-                    (filter.language == null || item.providerLang == filter.language)
+                    (filter.language == null || item.providerLang == filter.language) &&
+                    (filter.hiddenHomeProviderIds.isEmpty() || item.providerId !in filter.hiddenHomeProviderIds)
             }
             if (filtered.isEmpty()) null else rail.copy(items = filtered)
         }
@@ -672,12 +717,11 @@ object HomeAssembler {
         }
 
         return picked.map { card ->
-            val genreLine = card.mergedGenres.take(3).joinToString(" • ")
+            val genreLine = card.mergedGenres.take(2).joinToString(" • ")
             val kindText = kindDisplayLabel(card.primary.kind, card.isDonghua)
             val metaParts = buildList {
                 if (kindText.isNotBlank()) add(kindText)
                 card.primary.year?.let { add(it.toString()) }
-                add(if (card.sourceCount > 1) "${card.sourceCount} sumber" else card.primary.quality ?: "HD")
             }
             HomeHeroSlide(
                 card = card,
@@ -847,7 +891,12 @@ object HomeAssembler {
                 if (familyUsed) continue
 
                 accepted += item
-                val cap = if (section.isTop10) TOP_10_EXACT_COUNT else DEFAULT_RAIL_CAP
+                val cap = when {
+                    section.isTop10 -> TOP_10_EXACT_COUNT
+                    section.id == "combined_latest_episodes" -> DEFAULT_RAIL_CAP
+                    section.family == HomeFamily.COMBINED -> COMBINED_RAIL_CAP
+                    else -> DEFAULT_RAIL_CAP
+                }
                 if (accepted.size >= cap) break
             }
 

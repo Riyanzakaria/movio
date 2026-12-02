@@ -15,6 +15,7 @@ object AppSettings {
     private const val KEY_PLAYER_COACH_SEEN = "player_coach_seen"
     private const val KEY_FILTER_KIND = "filter_kind"
     private const val KEY_FILTER_LANGUAGE = "filter_language"
+    private const val KEY_HIDDEN_PROVIDERS = "hidden_providers"
     private const val KEY_SEARCH_HISTORY = "search_history"
     private const val KEY_SUBTITLE_ENABLED = "subtitle_enabled"
     private const val KEY_SUBTITLE_LANG = "subtitle_lang"
@@ -65,10 +66,15 @@ object AppSettings {
                 null
             }
         }
+        val hiddenProviders = prefs.getStringSet(KEY_HIDDEN_PROVIDERS, emptySet())
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
         return CatalogFilterState(
             kind = kind,
             language = prefs.getString(KEY_FILTER_LANGUAGE, null),
             showAdult = prefs.getBoolean(KEY_SHOW_ADULT, false),
+            hiddenHomeProviderIds = hiddenProviders,
         )
     }
 
@@ -76,6 +82,7 @@ object AppSettings {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(KEY_FILTER_KIND, filter.kind?.name)
             .putString(KEY_FILTER_LANGUAGE, filter.language)
+            .putStringSet(KEY_HIDDEN_PROVIDERS, filter.hiddenHomeProviderIds.toSet())
             .apply()
     }
 

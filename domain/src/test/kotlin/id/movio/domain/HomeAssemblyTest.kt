@@ -150,4 +150,61 @@ class HomeAssemblyTest {
         assertTrue(byFamily.filterKeys { it.second == HomeFamily.KIND }.values.all { it <= 1 })
         assertTrue(byFamily.filterKeys { it.second == HomeFamily.PROVIDER }.values.all { it <= 1 })
     }
+
+    @Test
+    fun normalizerStripsTrailingYearSeasonAndCompoundEpisodeMarkers() {
+        val multiEp = HomeTitleNormalizer.parse("Legend Hero Episode 13 & 14 Indonesia", providerLang = "id")
+        assertEquals("Legend Hero", multiEp.cleanTitle)
+        assertEquals("Ep. 13", multiEp.episodeBadge)
+        assertTrue(multiEp.isSub)
+
+        assertEquals("Minions & Monsters", HomeTitleNormalizer.parse("Minions & Monsters (2026)").cleanTitle)
+        assertEquals("Shinbi's House", HomeTitleNormalizer.parse("Shinbi'sHouse Season 5").cleanTitle)
+        assertEquals("Black Clover", HomeTitleNormalizer.parse("Black Clover Season 2").cleanTitle)
+        assertEquals(
+            "Solo Leveling Season 2: Arise from the Shadow",
+            HomeTitleNormalizer.parse("Solo Leveling Season 2: Arise from the Shadow").cleanTitle,
+        )
+    }
+
+    @Test
+    fun heroDefaultsToMaxThreeSlidesAndOmitsSourceCountAndHdInMeta() {
+        val items = (1..8).map { idx ->
+            makeItem(
+                name = "Judul Hero $idx",
+                providerId = "p${(idx % 4) + 1}",
+                providerName = "Anichin",
+                genres = listOf("Action", "Fantasy", "Comedy"),
+            )
+        }
+        val dupItems = items.map { it.copy(providerId = "p9", providerName = "Otakudesu") }
+        val result = HomeAssembler.assemble(
+            rails = listOf(
+                HomeRailData("p1", "Anichin", "Populer", items),
+                HomeRailData("p9", "Otakudesu", "Populer", dupItems),
+            ),
+            filter = CatalogFilterState(),
+        )
+        assertEquals(3, result.heroSlides.size)
+        for (slide in result.heroSlides) {
+            assertFalse(slide.metaLine.contains("sumber", ignoreCase = true))
+            assertFalse(slide.metaLine.contains("HD"))
+        }
+    }
+
+    @Test
+    fun hiddenHomeProviderIdsExcludesHiddenSourceFromBeranda() {
+        val itemsA = (1..5).map { makeItem("Dari A $it", providerId = "prov_a", providerName = "Otakudesu") }
+        val itemsB = (1..5).map { makeItem("Dari B $it", providerId = "prov_b", providerName = "Samehadaku") }
+        val result = HomeAssembler.assemble(
+            rails = listOf(
+                HomeRailData("prov_a", "Otakudesu", "Rilis Terbaru", itemsA),
+                HomeRailData("prov_b", "Samehadaku", "Rilis Terbaru", itemsB),
+            ),
+            filter = CatalogFilterState(hiddenHomeProviderIds = setOf("prov_a")),
+        )
+        val allTitles = result.sections.flatMap { it.items }.map { it.cleanTitle }
+        assertTrue(allTitles.any { it.startsWith("Dari B") })
+        assertFalse(allTitles.any { it.startsWith("Dari A") })
+    }
 }

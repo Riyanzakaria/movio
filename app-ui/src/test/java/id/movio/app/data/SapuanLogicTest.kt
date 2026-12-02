@@ -29,6 +29,8 @@ class SapuanLogicTest {
         val aksi = tiles.first { it.genre == "Aksi" }
         assertEquals(3, aksi.titleCount)
         assertEquals(listOf("https://img/1.jpg", "https://img/2.jpg", null), aksi.posterUrls)
+        assertEquals(3, aksi.posterFallbackTitles.size)
+        assertEquals("Satu" to 2024, aksi.posterFallbackTitles[0])
 
         val filtered = SapuanLogic.buildGenreTiles(items, kindFilter = TitleKind.MOVIE)
         assertEquals(0, filtered.size)

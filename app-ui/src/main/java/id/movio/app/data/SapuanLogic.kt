@@ -12,6 +12,7 @@ data class GenreCategoryTile(
     val titleCount: Int,
     val posterUrls: List<String?>,
     val gradientVariant: Int,
+    val posterFallbackTitles: List<Pair<String, Int>> = emptyList(),
 )
 
 /**
@@ -98,11 +99,19 @@ object SapuanLogic {
                     .distinct()
                     .take(3)
                 val padded = List(3) { slot -> distinctPosters.getOrNull(slot) }
+                val fallbacks = List(3) { slot ->
+                    val candidate = list.getOrNull(slot % list.size)
+                    val cleanTitle = candidate?.let {
+                        HomeTitleNormalizer.parse(it.name, it.providerLang).cleanTitle
+                    } ?: genre
+                    cleanTitle to (candidate?.year ?: slot)
+                }
                 GenreCategoryTile(
                     genre = genre,
                     titleCount = list.size,
                     posterUrls = padded,
                     gradientVariant = abs(genre.hashCode()) % 5,
+                    posterFallbackTitles = fallbacks,
                 )
             }
     }

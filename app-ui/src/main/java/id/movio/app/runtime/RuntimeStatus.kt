@@ -32,6 +32,7 @@ data class ProviderEntryUi(
     val repoId: String? = null,
     val fileSha256: String = "",
     val contentSha256: String = "",
+    val supportedTypes: List<String> = emptyList(),
 )
 
 sealed interface RuntimeState {
@@ -67,6 +68,12 @@ object RuntimeStatus {
                     val license = o.optString("license", "unverified")
                     val verified = license.isNotEmpty() && license != "unverified"
                     val rights = o.optString("rights").ifEmpty { null }
+                    val types = mutableListOf<String>()
+                    o.optJSONArray("supportedTypes")?.let { arrTypes ->
+                        for (j in 0 until arrTypes.length()) {
+                            arrTypes.optString(j).takeIf { it.isNotBlank() }?.let { types += it }
+                        }
+                    }
                     entries += ProviderEntryUi(
                         name = name,
                         rightsLabel = when {
@@ -87,6 +94,7 @@ object RuntimeStatus {
                         repoId = if (o.isNull("repoId")) null else o.optString("repoId").ifEmpty { null },
                         fileSha256 = o.optString("fileSha256"),
                         contentSha256 = o.optString("contentSha256"),
+                        supportedTypes = types,
                     )
                 }
             }

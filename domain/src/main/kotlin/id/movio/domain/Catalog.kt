@@ -81,6 +81,7 @@ data class CatalogFilterState(
     val kind: TitleKind? = null,
     val language: String? = null,
     val showAdult: Boolean = false,
+    val hiddenHomeProviderIds: Set<String> = emptySet(),
 )
 
 object CatalogFilter {

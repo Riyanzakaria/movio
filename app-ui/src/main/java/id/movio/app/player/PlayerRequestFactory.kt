@@ -26,7 +26,7 @@ object PlayerRequestFactory {
         detailUrl: String,
     ): PlayerRequest {
         val epIndex = detail.episodes.indexOfFirst { it.data == data }
-        val cleanedName = id.movio.domain.TitleNameCleaner.clean(detail.name).name
+        val cleanedName = id.movio.domain.HomeTitleNormalizer.parse(detail.name).cleanTitle
         return PlayerRequest(
             title = cleanedName,
             providerId = providerId,
@@ -44,19 +44,14 @@ object PlayerRequestFactory {
                 ).number
             },
             episodeLabel = if (epIndex >= 0) {
-                // Label lewat normalizer yang sama dengan daftar episode di
-                // Detail: nomor diekstrak, pengulangan nama seri dan sufiks
-                // subtitle dibuang — label tidak mengulang judul seri penuh.
+                // Label episode ringkas sesuai tampilan Ep. N di Beranda & Detail:
+                // judul bawaan provider yang kerap berulang/berantakan tidak dibawa ke mini player.
                 val display = id.movio.domain.EpisodeNormalizer.display(
                     seriesName = detail.name,
                     episode = detail.episodes[epIndex],
                     fallbackNumber = epIndex + 1,
                 )
-                if (display.title.isNullOrBlank()) {
-                    "Episode ${display.number}"
-                } else {
-                    "Episode ${display.number} — ${display.title}"
-                }
+                "Episode ${display.number}"
             } else {
                 null
             },
