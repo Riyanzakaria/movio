@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import id.movio.domain.HomeChipSelection
 import id.movio.domain.HomeRailData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,14 @@ object TabStateStore {
 
     val homeListState = LazyListState()
 
+    val homeChipState = mutableStateOf(HomeChipSelection.ALL)
+
+    val homeActiveGenreState = mutableStateOf<String?>(null)
+
+    val homeTmdbHintsState = mutableStateOf<Map<String, CatalogTmdbHint>>(emptyMap())
+
+    val homeSnapshotDiffState = mutableStateOf(CatalogSnapshotStore.SnapshotDiff(false, emptySet()))
+
     private val railStates = mutableMapOf<String, LazyListState>()
 
     /** Keadaan gulir horizontal satu rel, dikunci provider + nama seksi. */
@@ -90,6 +99,8 @@ object TabStateStore {
 
     val searchGridState = LazyGridState()
     val searchIdleListState = LazyListState()
+    val searchSelectedGenreState = mutableStateOf<String?>(null)
+    val searchCategoryChipState = mutableStateOf(HomeChipSelection.ALL)
 
     private val _searchScrollTopRequests = MutableStateFlow(0)
 

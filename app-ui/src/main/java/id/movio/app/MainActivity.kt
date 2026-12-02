@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -21,6 +23,15 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         RuntimeRecovery.startRuntimeService(this, intent)
         installSeedTriggerIfPresent()
         // Registry permanen adalah bagian produk di semua varian: pasang
@@ -31,6 +42,7 @@ class MainActivity : ComponentActivity() {
         RuntimeRecovery.registryHasContent = { ctx ->
             id.movio.app.data.RegistryRestorer.hasEnabledArtifacts(ctx)
         }
+        id.movio.app.data.BootstrapRunner.prepare(applicationContext)
         lifecycleScope.launch { RuntimeRecovery.ensure(applicationContext) }
         // Bootstrap daftar awal berjalan di latar sesudah runtime sehat:
         // pemasangan bersih terisi dari sumber bertanda tangan, atau dari

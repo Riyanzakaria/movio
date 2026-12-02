@@ -6,6 +6,7 @@ import id.movio.app.runtime.RuntimePrefs
 import id.movio.companionclient.CompanionNotConnectedException
 import id.movio.domain.EpisodeData
 import id.movio.domain.EpisodePageCollapser
+import id.movio.domain.GenreNormalizer
 import id.movio.domain.GroupedTitle
 import id.movio.domain.LinkOrdering
 import id.movio.domain.HomeRailData
@@ -18,6 +19,7 @@ import id.movio.domain.SubtitleStateResolver
 import id.movio.domain.SubtitleTrack
 import id.movio.domain.TitleDetailData
 import id.movio.domain.TitleGrouper
+import id.movio.domain.TmdbCastMember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -177,7 +179,29 @@ class CatalogRepository(
                     name = if (e.isNull("name")) null else e.optString("name"),
                     season = if (e.isNull("season")) null else e.optInt("season"),
                     episode = if (e.isNull("episode")) null else e.optInt("episode"),
+                    posterUrl = if (e.isNull("posterUrl")) null else e.optString("posterUrl"),
                 )
+            }
+        }
+        val rawGenres = mutableListOf<String>()
+        d.optJSONArray("genres")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val g = arr.optString(i)
+                if (g.isNotBlank()) rawGenres += g
+            }
+        }
+        val cast = mutableListOf<TmdbCastMember>()
+        d.optJSONArray("actors")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONObject(i) ?: continue
+                val n = a.optString("name").trim()
+                if (n.isNotEmpty()) {
+                    cast += TmdbCastMember(
+                        name = n,
+                        character = if (a.isNull("role")) null else a.optString("role").takeIf { it.isNotBlank() },
+                        profileUrl = if (a.isNull("image")) null else a.optString("image").takeIf { it.isNotBlank() },
+                    )
+                }
             }
         }
         TitleDetailData(
@@ -190,6 +214,11 @@ class CatalogRepository(
             dataUrl = if (d.isNull("dataUrl")) null else d.optString("dataUrl"),
             episodes = episodes,
             showStatus = if (d.isNull("showStatus")) null else d.optString("showStatus"),
+            genres = GenreNormalizer.normalizeList(rawGenres),
+            posterUrl = if (d.isNull("posterUrl")) null else d.optString("posterUrl"),
+            backgroundPosterUrl = if (d.isNull("backgroundPosterUrl")) null else d.optString("backgroundPosterUrl"),
+            score = if (d.isNull("score")) null else d.optDouble("score").takeIf { it > 0.0 },
+            cast = cast,
         )
     }
 
@@ -312,15 +341,21 @@ class CatalogRepository(
         val sections = body.optJSONArray("sections") ?: return out
         for (i in 0 until sections.length()) {
             val s = sections.optJSONObject(i) ?: continue
-            val items = parseItems(p, s.optJSONArray("items"))
+            val sectionName = s.optString("name")
+            val sectionGenre = GenreNormalizer.fromSectionTitle(sectionName)
+            val items = parseItems(p, s.optJSONArray("items"), sectionGenre)
             if (items.isNotEmpty()) {
-                out += HomeRailData(p.id, p.name, s.optString("name"), items)
+                out += HomeRailData(p.id, p.name, sectionName, items)
             }
         }
         return out
     }
 
-    private fun parseItems(p: ProviderInfo, arr: org.json.JSONArray?): List<SourceTitle> {
+    private fun parseItems(
+        p: ProviderInfo,
+        arr: org.json.JSONArray?,
+        sectionGenre: String? = null,
+    ): List<SourceTitle> {
         if (arr == null) return emptyList()
         val out = mutableListOf<SourceTitle>()
         for (i in 0 until arr.length()) {
@@ -328,6 +363,14 @@ class CatalogRepository(
             // Gerbang gabungan keluarga HP-4: label navigasi situs yang
             // ter-parse jadi judul tidak pernah naik jadi kartu.
             if (!ContentFilter.isContentTitle(o.optString("name"), o.optString("url"), p.name)) continue
+            val itemGenres = mutableListOf<String>()
+            o.optJSONArray("genres")?.let { gArr ->
+                for (gi in 0 until gArr.length()) {
+                    val g = gArr.optString(gi)
+                    if (g.isNotBlank()) itemGenres += g
+                }
+            }
+            if (sectionGenre != null) itemGenres += sectionGenre
             out += SourceTitle(
                 providerId = p.id,
                 providerName = p.name,
@@ -338,6 +381,7 @@ class CatalogRepository(
                 posterUrl = if (o.isNull("posterUrl")) null else o.optString("posterUrl"),
                 year = if (o.isNull("year")) null else o.optInt("year"),
                 quality = if (o.isNull("quality")) null else o.optString("quality"),
+                genres = GenreNormalizer.normalizeList(itemGenres),
             )
         }
         return out

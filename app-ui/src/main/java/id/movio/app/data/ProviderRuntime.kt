@@ -48,10 +48,39 @@ object ProviderRuntime {
  */
 object BootstrapRunner {
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val _settled = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val settled: kotlinx.coroutines.flow.StateFlow<Boolean> = _settled
+    val isPending: Boolean get() = !_settled.value
+
+    /** Inisialisasi penanda awal sebelum UI pertama membaca kesiapan katalog. */
+    fun prepare(context: Context) {
+        val app = context.applicationContext
+        val done = SeedState.isDone(app) || ProviderRuntime.store(app).artifacts().any { it.enabled }
+        _settled.value = done
+        if (done) {
+            id.movio.app.runtime.RuntimeRecovery.registryFillerPresent = true
+            id.movio.app.runtime.RuntimeRecovery.registryRestoreSettled = true
+        }
+    }
+
+    suspend fun awaitSettled(timeoutMs: Long = 35_000L): Boolean {
+        if (_settled.value) return true
+        return kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            _settled.collect { ready ->
+                if (ready) throw SettledSignal()
+            }
+            true
+        } ?: _settled.value
+    }
+
+    private class SettledSignal : RuntimeException()
 
     suspend fun runIfNeeded(context: Context) {
         val app = context.applicationContext
-        if (SeedState.isDone(app)) return
+        if (SeedState.isDone(app)) {
+            _settled.value = true
+            return
+        }
         if (!running.compareAndSet(false, true)) return
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -59,6 +88,11 @@ object BootstrapRunner {
             }
         } finally {
             running.set(false)
+            val hasInstalled = runCatching {
+                ProviderRuntime.store(app).artifacts().any { it.enabled }
+            }.getOrDefault(false)
+            _settled.value = true
+            id.movio.app.runtime.RuntimeRecovery.notifyBootstrapSettled(hasInstalled)
         }
     }
 
@@ -72,6 +106,11 @@ object BootstrapRunner {
             }
         } finally {
             running.set(false)
+            val hasInstalled = runCatching {
+                ProviderRuntime.store(app).artifacts().any { it.enabled }
+            }.getOrDefault(false)
+            _settled.value = true
+            id.movio.app.runtime.RuntimeRecovery.notifyBootstrapSettled(hasInstalled)
         }
     }
 

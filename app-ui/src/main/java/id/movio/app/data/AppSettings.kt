@@ -16,6 +16,26 @@ object AppSettings {
     private const val KEY_FILTER_KIND = "filter_kind"
     private const val KEY_FILTER_LANGUAGE = "filter_language"
     private const val KEY_SEARCH_HISTORY = "search_history"
+    private const val KEY_SUBTITLE_ENABLED = "subtitle_enabled"
+    private const val KEY_SUBTITLE_LANG = "subtitle_lang"
+    private const val KEY_SUBTITLE_SIZE = "subtitle_size"
+
+    /** Naik setiap kali setelan penting (mis. gaya/bahasa subtitle) diubah pengguna. */
+    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val version: kotlinx.coroutines.flow.StateFlow<Int> = _version
+
+    enum class SubtitleTextSize(val label: String, val scale: Float) {
+        KECIL("Kecil", 0.85f),
+        SEDANG("Sedang", 1.0f),
+        BESAR("Besar", 1.25f),
+    }
+
+    data class SubtitlePreferences(
+        val enabled: Boolean = true,
+        val language: String = "Indonesia",
+        val size: SubtitleTextSize = SubtitleTextSize.SEDANG,
+        val noBackground: Boolean = true,
+    )
 
     /** Batas riwayat pencarian: cukup untuk layar Cari, tidak menumpuk. */
     private const val SEARCH_HISTORY_MAX = 8
@@ -101,5 +121,38 @@ object AppSettings {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(KEY_SEARCH_HISTORY, entries.joinToString(SEARCH_HISTORY_SEPARATOR))
             .apply()
+    }
+
+    fun subtitlePreferences(context: Context): SubtitlePreferences {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val sizeRaw = prefs.getString(KEY_SUBTITLE_SIZE, SubtitleTextSize.SEDANG.name)
+        val size = SubtitleTextSize.entries.firstOrNull { it.name == sizeRaw } ?: SubtitleTextSize.SEDANG
+        return SubtitlePreferences(
+            enabled = prefs.getBoolean(KEY_SUBTITLE_ENABLED, true),
+            language = prefs.getString(KEY_SUBTITLE_LANG, "Indonesia") ?: "Indonesia",
+            size = size,
+            noBackground = true,
+        )
+    }
+
+    fun setSubtitleEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SUBTITLE_ENABLED, enabled)
+            .apply()
+        _version.value += 1
+    }
+
+    fun setSubtitleLanguage(context: Context, language: String) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SUBTITLE_LANG, language)
+            .apply()
+        _version.value += 1
+    }
+
+    fun setSubtitleSize(context: Context, size: SubtitleTextSize) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SUBTITLE_SIZE, size.name)
+            .apply()
+        _version.value += 1
     }
 }

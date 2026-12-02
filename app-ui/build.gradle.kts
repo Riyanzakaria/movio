@@ -25,6 +25,20 @@ val movioSigningProps = Properties().apply {
 }
 val movioHasReleaseSigning = movioSigningProps.getProperty("storeFile") != null
 
+val movioTmdbApiKey: String = run {
+    val propKey = providers.gradleProperty("tmdbApiKey").orNull
+    val propsPath = providers.gradleProperty("movioTmdbProps").orNull
+        ?: System.getenv("MOVIO_TMDB_PROPS")
+    val fileKey = propsPath?.let { file(it) }?.takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }.getProperty("apiKey")
+    }
+    val envKey = System.getenv("TMDB_API_KEY")
+    (propKey ?: fileKey ?: envKey ?: "")
+        .trim()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+}
+
 android {
     namespace = "id.movio.app"
     // API 37 kini hanya diterbitkan Google sebagai platform minor 37.0
@@ -50,6 +64,7 @@ android {
             "\"https://raw.githubusercontent.com/Riyanzakaria/movio-seed/main/seed.json;" +
                 "https://cdn.jsdelivr.net/gh/Riyanzakaria/movio-seed@main/seed.json\"",
         )
+        buildConfigField("String", "TMDB_API_KEY", "\"$movioTmdbApiKey\"")
     }
 
     signingConfigs {

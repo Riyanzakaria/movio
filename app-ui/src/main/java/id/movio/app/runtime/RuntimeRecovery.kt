@@ -48,8 +48,16 @@ import kotlinx.coroutines.withContext
 object RuntimeRecovery {
     private val _recoveredTick = MutableStateFlow(0)
 
-    /** Naik setiap kali [ensure] memulihkan keadaan yang sebelumnya rusak. */
+    /** Naik setiap kali [ensure] atau bootstrap selesai memulihkan/memasang provider baru. */
     val recoveredTick: StateFlow<Int> = _recoveredTick.asStateFlow()
+
+    fun notifyBootstrapSettled(installedNonEmpty: Boolean) {
+        if (installedNonEmpty) {
+            registryFillerPresent = true
+        }
+        registryRestoreSettled = true
+        _recoveredTick.value += 1
+    }
 
     private val gate = Mutex()
 
