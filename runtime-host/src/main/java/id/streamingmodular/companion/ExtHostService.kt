@@ -106,6 +106,9 @@ class ExtHostService : Service() {
     override fun onCreate() {
         super.onCreate()
         com.lagradost.cloudstream3.HostContextHolder.appContext = applicationContext
+        // Fallback WebView untuk loadExtractor hidup di proses ini; tanpa
+        // wiring ini ia nonaktif dan loadExtractor berperilaku lama.
+        id.streamingmodular.companion.webview.WebViewFallbackRuntime.init(applicationContext)
         // Gerbang jaringan plugin (NiceHttp) menegakkan allowlist HostNetwork milik companion.
         com.lagradost.cloudstream3.NetworkGate.checker = { url -> HostNetwork.requireAllowed(url) }
         // Extractor bawaan host untuk jalur loadExtractor generik plugin.

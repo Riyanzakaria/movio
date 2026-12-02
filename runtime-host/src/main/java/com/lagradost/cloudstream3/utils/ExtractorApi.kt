@@ -162,9 +162,20 @@ suspend fun loadExtractor(
     subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
     callback: (ExtractorLink) -> Unit
 ): Boolean {
-    val extractor = extractorApis.firstOrNull { runCatching { it.isUrlValid(url) }.getOrDefault(false) } ?: return false
-    extractor.getUrl(url, referer, subtitleCallback, callback)
-    return true
+    val extractor = extractorApis.firstOrNull { runCatching { it.isUrlValid(url) }.getOrDefault(false) }
+    if (extractor != null) {
+        extractor.getUrl(url, referer, subtitleCallback, callback)
+        return true
+    }
+    // Tidak ada extractor terdaftar yang menangani URL ini: coba fallback
+    // WebView untuk embed yang alamat alirannya hanya muncul lewat
+    // JavaScript halaman. Fallback hanya menyentuh URL http/https yang
+    // bukan tautan aliran langsung, dan kegagalannya berarti false —
+    // persis perilaku sebelum fallback ini ada.
+    val isHttp = url.startsWith("http://") || url.startsWith("https://")
+    if (!isHttp) return false
+    if (id.streamingmodular.companion.webview.StreamUrlClassifier.isStreamUrl(url)) return false
+    return id.streamingmodular.companion.webview.JsWebViewExtractor.tryExtract(url, referer, callback)
 }
 
 // ---------- Helper kompatibilitas tambahan (dirujuk plugin pihak ketiga) ----------
