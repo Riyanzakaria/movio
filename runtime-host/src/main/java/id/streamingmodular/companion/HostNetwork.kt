@@ -64,6 +64,28 @@ object HostNetwork {
         return host.lowercase().ifEmpty { null }
     }
 
+    /** Potret allowlist sesi yang sedang berjalan di thread pemanggil:
+     *  gabungan allowlist thread-local (selama pemuatan plugin) dan registry
+     *  provider dari SessionScope. Dipakai sesi WebView fallback, yang
+     *  permintaannya tiba di thread WebView — jauh dari thread plugin — jadi
+     *  gerbangnya harus memeriksa potret yang ditangkap di awal sesi, bukan
+     *  keadaan thread saat permintaan tiba. */
+    fun snapshotAllowlist(): Set<String> {
+        val out = LinkedHashSet<String>()
+        tl.get()?.let { out.addAll(it) }
+        SessionScope.current?.let { registry[it]?.let { s -> out.addAll(s) } }
+        return out
+    }
+
+    /** Pencocokan URL terhadap potret allowlist yang ditangkap sebelumnya.
+     *  Semantik sufiksnya sama persis dengan isAllowed: host itu sendiri atau
+     *  subdomainnya lolos, host asing tertolak. */
+    fun isAllowedBySnapshot(snapshot: Set<String>, url: String): Boolean {
+        if (snapshot.isEmpty()) return false
+        val host = extractHost(url) ?: return false
+        return matches(snapshot, host)
+    }
+
     fun isAllowed(url: String): Boolean {
         val host = extractHost(url) ?: return false
         val byProvider = SessionScope.current?.let { registry[it] }
