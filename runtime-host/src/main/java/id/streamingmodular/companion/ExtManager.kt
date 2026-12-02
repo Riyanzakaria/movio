@@ -3,6 +3,10 @@ package id.streamingmodular.companion
 import android.content.Context
 import com.lagradost.cloudstream3.*
 import dalvik.system.DexClassLoader
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -393,11 +397,73 @@ class ExtManager(private val ctx: Context) {
         return kotlinx.coroutines.runBlocking {
             when (method) {
                 "getMainPage" -> {
-                    val first = p.api.mainPage.firstOrNull()
-                    val req = MainPageRequest(first?.name ?: "", first?.data ?: "", first?.horizontalImages ?: false)
-                    val resp = p.api.getMainPage(1, req)
+                    val entries = p.api.mainPage
+                        .distinctBy { it.name.trim() to it.data.trim() }
+                        .take(6)
+                        .ifEmpty { listOf(MainPageData("", "", false)) }
+
+                    data class SectionFetchResult(
+                        val entryName: String,
+                        val resp: HomePageResponse?,
+                        val err: Throwable?,
+                    )
+
+                    val fetched = supervisorScope {
+                        if (p.api.sequentialMainPage) {
+                            val list = mutableListOf<SectionFetchResult>()
+                            for (entry in entries.take(3)) {
+                                val req = MainPageRequest(entry.name, entry.data, entry.horizontalImages)
+                                val r = try {
+                                    withTimeoutOrNull(10_000L) { p.api.getMainPage(1, req) } to null
+                                } catch (t: Throwable) {
+                                    null to t
+                                }
+                                list += SectionFetchResult(entry.name, r.first, r.second)
+                            }
+                            list
+                        } else {
+                            entries.map { entry ->
+                                async {
+                                    val req = MainPageRequest(entry.name, entry.data, entry.horizontalImages)
+                                    try {
+                                        val resp = withTimeoutOrNull(14_000L) { p.api.getMainPage(1, req) }
+                                        SectionFetchResult(entry.name, resp, null)
+                                    } catch (t: Throwable) {
+                                        SectionFetchResult(entry.name, null, t)
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                    }
+
+                    val sectionsOut = mutableListOf<Pair<String, List<SearchResponse>>>()
+                    val seenKeys = mutableSetOf<String>()
+                    var firstError: Throwable? = null
+                    for (res in fetched) {
+                        if (res.err != null && firstError == null) firstError = res.err
+                        val items = res.resp?.items ?: continue
+                        for (s in items) {
+                            if (s.list.isEmpty()) continue
+                            val resolvedName = s.name.trim().let { rawName ->
+                                if (rawName.isBlank() || rawName.equals("Main", ignoreCase = true)) {
+                                    res.entryName.trim()
+                                } else {
+                                    rawName
+                                }
+                            }
+                            val dedupeKey = "${resolvedName.lowercase()}|${s.list.firstOrNull()?.url.orEmpty()}"
+                            if (seenKeys.add(dedupeKey)) {
+                                sectionsOut += resolvedName to s.list
+                            }
+                        }
+                    }
+                    if (sectionsOut.isEmpty() && firstError != null) {
+                        throw firstError
+                    }
                     JSONObject().put("sections", JSONArray().apply {
-                        resp?.items?.forEach { s -> put(JSONObject().put("name", s.name).put("items", searchArray(s.list))) }
+                        for ((name, list) in sectionsOut) {
+                            put(JSONObject().put("name", name).put("items", searchArray(list)))
+                        }
                     })
                 }
                 "search" -> JSONObject().put("results", searchArray(p.api.search(args.getString("query")) ?: emptyList()))
@@ -405,6 +471,22 @@ class ExtManager(private val ctx: Context) {
                     val r = p.api.load(args.getString("url")) ?: return@runBlocking JSONObject().put("detail", JSONObject.NULL)
                     val o = JSONObject().put("name", r.name).put("url", r.url).put("type", r.type.name)
                         .put("plot", r.plot ?: JSONObject.NULL).put("year", r.year ?: JSONObject.NULL)
+                        .put("posterUrl", r.posterUrl ?: JSONObject.NULL)
+                        .put("backgroundPosterUrl", r.backgroundPosterUrl ?: JSONObject.NULL)
+                        .put("score", r.score?.value?.toDouble() ?: JSONObject.NULL)
+                        .put("genres", JSONArray().apply {
+                            r.tags?.forEach { t -> put(t) }
+                        })
+                        .put("actors", JSONArray().apply {
+                            r.actors?.take(15)?.forEach { a ->
+                                put(
+                                    JSONObject()
+                                        .put("name", a.actor.name)
+                                        .put("role", a.roleString ?: JSONObject.NULL)
+                                        .put("image", a.actor.image ?: JSONObject.NULL),
+                                )
+                            }
+                        })
                     when (r) {
                         is MovieLoadResponse -> o.put("dataUrl", r.dataUrl)
                         is TvSeriesLoadResponse -> o.put("episodes", JSONArray().apply {
@@ -449,6 +531,7 @@ class ExtManager(private val ctx: Context) {
     private fun episodeJson(e: Episode): JSONObject = JSONObject().put("data", e.data)
         .put("name", e.name ?: JSONObject.NULL).put("season", e.season ?: JSONObject.NULL)
         .put("episode", e.episode ?: JSONObject.NULL)
+        .put("posterUrl", e.posterUrl ?: JSONObject.NULL)
 
     private fun searchArray(list: List<SearchResponse>): JSONArray = JSONArray().apply {
         list.forEach { s ->

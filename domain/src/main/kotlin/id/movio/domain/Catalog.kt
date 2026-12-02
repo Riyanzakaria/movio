@@ -24,6 +24,7 @@ data class SourceTitle(
     val posterUrl: String?,
     val year: Int?,
     val quality: String?,
+    val genres: List<String> = emptyList(),
 ) {
     val kind: TitleKind get() = kindFromType(typeRaw)
     val isAdult: Boolean get() = kind == TitleKind.ADULT
@@ -102,7 +103,13 @@ object CatalogFilter {
         }
 }
 
-data class EpisodeData(val data: String, val name: String?, val season: Int?, val episode: Int?)
+data class EpisodeData(
+    val data: String,
+    val name: String?,
+    val season: Int?,
+    val episode: Int?,
+    val posterUrl: String? = null,
+)
 
 data class TitleDetailData(
     val providerId: String,
@@ -114,6 +121,11 @@ data class TitleDetailData(
     val dataUrl: String?,
     val episodes: List<EpisodeData>,
     val showStatus: String?,
+    val genres: List<String> = emptyList(),
+    val posterUrl: String? = null,
+    val backgroundPosterUrl: String? = null,
+    val score: Double? = null,
+    val cast: List<TmdbCastMember> = emptyList(),
 ) {
     val kind: TitleKind get() = kindFromType(typeRaw)
 }
