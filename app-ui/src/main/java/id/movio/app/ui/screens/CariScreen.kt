@@ -64,6 +64,7 @@ import id.movio.app.data.TabStateStore
 import id.movio.app.data.UserFacingError
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
+import id.movio.app.ui.components.movioTabContentClearance
 import id.movio.app.ui.components.ArrowUpRightIcon
 import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.CloseIcon
@@ -214,7 +215,7 @@ fun CariScreen(
         }
     }
 
-    val bottomClearance = if (PlayerSession.sessionTitle != null) 172.dp else 104.dp
+    val bottomClearance = movioTabContentClearance(hasMiniPlayer = PlayerSession.sessionTitle != null)
 
     Column(
         modifier = Modifier

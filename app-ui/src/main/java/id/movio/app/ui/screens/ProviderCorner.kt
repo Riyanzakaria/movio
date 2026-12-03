@@ -54,6 +54,7 @@ import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.runtime.RuntimeState
 import id.movio.app.runtime.RuntimeStatus
+import id.movio.app.ui.components.movioTabContentClearance
 import id.movio.app.ui.components.AlertIcon
 import id.movio.app.ui.components.InfoIcon
 import id.movio.app.ui.components.LayersIcon
@@ -366,7 +367,7 @@ fun ProviderScreen(
         }
     }
 
-    val bottomClearance = if (PlayerSession.sessionTitle != null) 172.dp else 104.dp
+    val bottomClearance = movioTabContentClearance(hasMiniPlayer = PlayerSession.sessionTitle != null)
 
     Column(
         modifier = Modifier

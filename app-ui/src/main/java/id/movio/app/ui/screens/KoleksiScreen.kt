@@ -58,6 +58,7 @@ import id.movio.app.data.LibraryRuntime
 import id.movio.app.data.SapuanLogic
 import id.movio.app.player.DetailLaunchSnapshot
 import id.movio.app.player.PlayerSession
+import id.movio.app.ui.components.movioTabContentClearance
 import id.movio.app.ui.components.BackupCodeIcon
 import id.movio.app.ui.components.ChevronRightIcon
 import id.movio.app.ui.components.EmptyState
@@ -128,7 +129,7 @@ fun KoleksiScreen(
         }
     }
 
-    val bottomClearance = if (PlayerSession.sessionTitle != null) 172.dp else 104.dp
+    val bottomClearance = movioTabContentClearance(hasMiniPlayer = PlayerSession.sessionTitle != null)
 
     Box(
         modifier = Modifier

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +69,7 @@ import id.movio.app.ui.components.MiniPlayerShell
 import id.movio.app.ui.components.SapuanDialog
 import id.movio.app.ui.components.SearchIcon
 import id.movio.app.ui.components.movioPressScale
+import id.movio.app.ui.components.navPillBottomPadding
 import id.movio.app.ui.components.movioReducedMotion
 import id.movio.app.ui.screens.BerandaScreen
 import id.movio.app.ui.screens.CariScreen
@@ -481,8 +481,11 @@ fun MovioApp() {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    // Pil duduk mepet di atas bilah navigasi perangkat:
+                    // jarak bawahnya dihitung dari inset bilah navigasi
+                    // perangkat itu sendiri + jarak kecil tetap, bukan
+                    // padding tetap yang menebak satu model HP.
+                    .padding(start = 12.dp, end = 12.dp, bottom = navPillBottomPadding()),
             ) {
                 PlayerSession.sessionTitle?.let { sessionTitle ->
                     MiniPlayerShell(

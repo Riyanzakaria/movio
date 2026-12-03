@@ -52,6 +52,7 @@ import id.movio.app.data.TabStateStore
 import id.movio.app.data.TmdbRepository
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
+import id.movio.app.ui.components.movioTabContentClearance
 import id.movio.app.ui.components.ContinueWatchingCard
 import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.FilterSheet
@@ -359,7 +360,7 @@ fun BerandaScreen(
                         onAction = onOpenProvider,
                     )
                 } else {
-                    val bottomClearance = if (PlayerSession.sessionTitle != null) 172.dp else 104.dp
+                    val bottomClearance = movioTabContentClearance(hasMiniPlayer = PlayerSession.sessionTitle != null)
 
                     LazyColumn(
                         state = listState,
