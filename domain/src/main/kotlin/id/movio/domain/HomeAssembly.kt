@@ -555,10 +555,13 @@ object HomeAssembler {
         // 5. Terapkan kuota d.5 & filter ukuran minimum akhir + batas maksimal 60 seksi.
         val quotaApplied = applyQuotas(candidateSections)
             .take(MAX_SECTIONS)
+        val isDefaultFeed = chipSelection == HomeChipSelection.ALL &&
+            activeGenre == null && filter.kind == null
+        val finalSections = if (isDefaultFeed) HomeBalance.apply(quotaApplied) else quotaApplied
 
         return HomeAssemblyResult(
             heroSlides = heroSlides,
-            sections = quotaApplied,
+            sections = finalSections,
             availableGenres = availableGenres,
             availableLanguages = availableLanguages,
             kindCounts = chipCounts,
@@ -938,5 +941,95 @@ object HomeAssembler {
             result += section.copy(items = accepted)
         }
         return result
+    }
+}
+
+/**
+ * Mengatur urutan tampil umpan bawaan "Semua" saja (jaminan Film/Serial di 8 section
+ * pertama + maks 2 section dominan anime/donghua berturut-turut) tanpa mengubah isi,
+ * gerbang, atau kuota; pasokan tanpa section Film/Serial membuat jaminan diam secara disengaja.
+ */
+object HomeBalance {
+    const val WINDOW = 8
+    const val MAX_ANIME_FAMILY_RUN = 2
+
+    private val kindChips = listOf(
+        HomeChipSelection.ANIME,
+        HomeChipSelection.DONGHUA,
+        HomeChipSelection.FILM,
+        HomeChipSelection.SERIES,
+        HomeChipSelection.DRAMA_ASIA,
+        HomeChipSelection.CARTOON,
+    )
+
+    private val guaranteedKinds = listOf(
+        HomeChipSelection.FILM,
+        HomeChipSelection.SERIES,
+    )
+
+    private fun bucketCount(section: HomeSectionSpec, chip: HomeChipSelection): Int =
+        section.items.count { HomeAssembler.chipMatches(it, chip) }
+
+    fun dominantKind(section: HomeSectionSpec): HomeChipSelection? {
+        val total = section.items.size
+        if (total == 0) return null
+        return kindChips.firstOrNull { chip -> bucketCount(section, chip) * 2 > total }
+    }
+
+    fun isAnimeFamilyDominant(section: HomeSectionSpec): Boolean {
+        val total = section.items.size
+        if (total == 0) return false
+        val animeFamilyCount =
+            bucketCount(section, HomeChipSelection.ANIME) +
+                bucketCount(section, HomeChipSelection.DONGHUA)
+        return animeFamilyCount * 2 > total
+    }
+
+    fun apply(sections: List<HomeSectionSpec>): List<HomeSectionSpec> {
+        if (sections.size < 3) return sections
+
+        // Kunci section PERSONAL di indeks asalnya; putar hanya sub-daftar non-PERSONAL.
+        val work = sections.filterTo(mutableListOf()) { it.family != HomeFamily.PERSONAL }
+
+        // 1. Jaminan jendela atas untuk Film lalu Serial; periksa ulang jendela setelah Film dipindah.
+        for (targetKind in guaranteedKinds) {
+            val windowLimit = minOf(WINDOW, work.size)
+            val hasKindInWindow = (0 until windowLimit).any { dominantKind(work[it]) == targetKind }
+            if (!hasKindInWindow) {
+                val belowIdx = (windowLimit until work.size).firstOrNull { dominantKind(work[it]) == targetKind }
+                if (belowIdx != null) {
+                    val promoted = work.removeAt(belowIdx)
+                    work.add(WINDOW - 1, promoted)
+                }
+            }
+        }
+
+        // 2. Batas deretan anime/donghua: sisipkan pemecah non-anime terdekat bila ada.
+        var animeRun = 0
+        var i = 0
+        while (i < work.size) {
+            if (isAnimeFamilyDominant(work[i])) {
+                if (animeRun >= MAX_ANIME_FAMILY_RUN) {
+                    val breakerIdx = (i + 1 until work.size).firstOrNull { !isAnimeFamilyDominant(work[it]) }
+                    if (breakerIdx != null) {
+                        val breaker = work.removeAt(breakerIdx)
+                        work.add(i, breaker)
+                        animeRun = 0
+                        i++
+                        continue
+                    }
+                }
+                animeRun++
+            } else {
+                animeRun = 0
+            }
+            i++
+        }
+
+        // 3. Kembalikan daftar utuh dengan section PERSONAL tetap di indeks persisnya.
+        val reordered = work.iterator()
+        return sections.map { original ->
+            if (original.family == HomeFamily.PERSONAL) original else reordered.next()
+        }
     }
 }
