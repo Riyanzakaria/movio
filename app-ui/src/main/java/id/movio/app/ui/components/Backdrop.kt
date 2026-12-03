@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +51,8 @@ import id.movio.app.ui.theme.MovioColors
 import id.movio.app.ui.theme.MovioRadius
 import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioType
+import id.movio.domain.HeroArtKind
+import id.movio.domain.HeroArtResolver
 import id.movio.domain.HomeChipSelection
 import id.movio.domain.HomeHeroSlide
 
@@ -68,7 +69,7 @@ private val HERO_META_SLOT_HEIGHT = 26.dp
 private val HERO_PAGE_HEIGHT = 469.dp
 
 /**
- * Penampil latar besar bersama untuk Hero Beranda, Backdrop Detail, dan latar Pemutar:
+ * Penampil latar besar bersama untuk Backdrop Detail dan latar Pemutar:
  * menampilkan gambar tajam full-bleed hanya jika merupakan backdrop lanskap beresolusi layak;
  * gambar potret atau beresolusi kecil otomatis mendapat perlakuan blur-fill agar tidak pecah.
  */
@@ -113,9 +114,50 @@ fun SmartBackdropImage(
 }
 
 /**
- * Panggung atas Beranda (Referensi B):
- * - Bila backdrop TMDB tersedia: tampil penuh tepi (full-bleed) tajam tanpa kartu poster tengah.
- * - Bila backdrop belum/tidak ada: latar blur-fill dari poster + poster tengah tajam 178×267.
+ * Seni hero Beranda: satu-satunya gambar latar panggung, selalu memenuhi
+ * seluruh slot tepi-ke-tepi dengan potong-isi (crop-to-fill), tanpa blur
+ * dan tanpa kartu menyisip. Sumbernya mengikuti rantai [HeroArtResolver]:
+ * backdrop TMDB lanskap tajam, lalu poster karya itu sendiri, lalu Poster
+ * Mesin. Backdrop yang ukurannya ternyata potret atau di bawah ambang
+ * ketajaman, dan unduhan yang gagal di tingkat mana pun, turun senyap ke
+ * tingkat berikutnya — tampilannya tetap seni penuh yang sama bahasanya.
+ */
+@Composable
+fun HeroArtImage(
+    title: String,
+    backdropUrl: String?,
+    posterUrl: String?,
+    year: Int?,
+    modifier: Modifier = Modifier,
+) {
+    var choice by remember(title, backdropUrl, posterUrl) {
+        mutableStateOf(HeroArtResolver.initialChoice(backdropUrl, posterUrl))
+    }
+
+    PosterImage(
+        title = title,
+        posterUrl = choice.url,
+        year = year,
+        showMachineText = false,
+        forceCrop = true,
+        contentScale = ContentScale.Crop,
+        cornerRadius = 0.dp,
+        onImageDimensions = { w, h ->
+            if (choice.kind == HeroArtKind.BACKDROP) {
+                choice = HeroArtResolver.onBackdropMeasured(choice, w, h, posterUrl)
+            }
+        },
+        onLoadFailed = {
+            choice = HeroArtResolver.onLoadFailed(choice, posterUrl)
+        },
+        modifier = modifier,
+    )
+}
+
+/**
+ * Panggung atas Beranda (Referensi B): setiap slide tampil penuh tepi
+ * (full-bleed) dengan bahasa seni yang sama — lihat [HeroArtImage] —
+ * di atas gradasi keterbacaan untuk judul dan meta.
  * Geser hero murni oleh gestur pengguna (tanpa auto-scroll timer).
  */
 @Composable
@@ -140,23 +182,17 @@ fun HeroStage(
     val pagerState = rememberPagerState(pageCount = { slides.size })
     val activeSlide = slides.getOrElse(pagerState.currentPage) { slides.first() }
     val activeTmdbBackdrop = activeSlide.card.backdropUrl?.takeIf { activeSlide.isTmdbBackdrop && it.isNotBlank() }
-    var activeSharpBackdrop by remember(activeSlide.card.titleKey, activeTmdbBackdrop) {
-        mutableStateOf(activeTmdbBackdrop != null)
-    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(MovioColors.Bg),
     ) {
-        SmartBackdropImage(
+        HeroArtImage(
             title = activeSlide.card.cleanTitle,
             backdropUrl = activeTmdbBackdrop,
-            fallbackPosterUrl = activeSlide.card.primary.posterUrl,
+            posterUrl = activeSlide.card.primary.posterUrl,
             year = activeSlide.card.primary.year,
-            isKnownLandscape = activeTmdbBackdrop != null,
-            blurRadius = 30.dp,
-            onResolvedSharpFullBleed = { activeSharpBackdrop = it },
             modifier = Modifier.matchParentSize(),
         )
         Box(
@@ -194,8 +230,6 @@ fun HeroStage(
                 val slide = slides[pageIndex]
                 val card = slide.card
                 val saved = isSaved(card.titleKey)
-                val showFullBleedPage = slide.isTmdbBackdrop && !card.backdropUrl.isNullOrBlank() &&
-                    (pageIndex != pagerState.currentPage || activeSharpBackdrop)
                 val cardInteraction = remember { MutableInteractionSource() }
                 val playInteraction = remember { MutableInteractionSource() }
                 val saveInteraction = remember { MutableInteractionSource() }
@@ -207,52 +241,19 @@ fun HeroStage(
                         .padding(horizontal = 20.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Slot seni tetap 287dp untuk semua slide: poster tengah
-                    // 267dp + jarak 20dp, atau ruang backdrop penuh tepi
-                    // dengan tinggi yang persis sama.
+                    // Slot seni tetap 287dp untuk semua slide. Seninya
+                    // sendiri digambar oleh latar panggung (HeroArtImage)
+                    // yang memenuhi seluruh panggung tepi-ke-tepi, jadi
+                    // slot ini hanya permukaan ketuk menuju Detail dengan
+                    // tinggi yang persis sama di setiap slide.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(HERO_ART_SLOT_HEIGHT),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                    if (!showFullBleedPage) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 178.dp, height = 267.dp)
-                                .shadow(
-                                    elevation = 24.dp,
-                                    shape = RoundedCornerShape(MovioRadius.Card),
-                                    ambientColor = Color.Black,
-                                    spotColor = Color.Black,
-                                )
-                                .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(MovioRadius.Card))
-                                .movioPressScale(cardInteraction)
-                                .clickable(interactionSource = cardInteraction) { onOpenDetailSlide(slide) },
-                        ) {
-                            PosterImage(
-                                title = card.cleanTitle,
-                                posterUrl = card.primary.posterUrl,
-                                year = card.primary.year,
-                                showMachineText = true,
-                                forceCrop = true,
-                                cornerRadius = MovioRadius.Card,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                    } else {
-                        // Ruang seni penuh tepi untuk backdrop TMDB: mengisi
-                        // slot yang sama persis dengan mode poster di atas.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable(interactionSource = cardInteraction, indication = null) {
-                                    onOpenDetailSlide(slide)
-                                },
-                        )
-                    }
-                    }
+                            .height(HERO_ART_SLOT_HEIGHT)
+                            .clickable(interactionSource = cardInteraction, indication = null) {
+                                onOpenDetailSlide(slide)
+                            },
+                    )
 
                     // Slot judul tetap dua baris untuk semua slide, supaya
                     // judul satu baris tidak menarik tombol ke atas.

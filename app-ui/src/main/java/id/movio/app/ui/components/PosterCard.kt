@@ -95,9 +95,16 @@ fun PosterImage(
     localFilePath: String? = null,
     cornerRadius: androidx.compose.ui.unit.Dp = MovioRadius.Poster,
     onImageDimensions: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
+    onLoadFailed: (() -> Unit)? = null,
 ) {
     var attempt by remember(posterUrl, localFilePath) { mutableIntStateOf(0) }
     var gaveUp by remember(posterUrl, localFilePath) { mutableStateOf(false) }
+
+    // Laporkan sekali saat unduhan URL menyerah setelah semua percobaan
+    // ulang, agar pemanggil bisa turun ke sumber seni berikutnya.
+    LaunchedEffect(gaveUp) {
+        if (gaveUp) onLoadFailed?.invoke()
+    }
 
     val spec = remember(title, year) { PosterMachine.spec(title = title, genre = "", year = year ?: 0) }
     val context = LocalContext.current
