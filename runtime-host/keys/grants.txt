@@ -70,7 +70,7 @@ cf39a0ce0884111f9a29e84ab6bdbfbc478181bb9013c69e9f25556f3a56ae35 network=tv12.lk
 # indostream/Idlix v35
 7d63ae7c606be1ad32427a42374ed5d0cb03d36c7233f29c4a4191d46aa592bc network=z3.idlixku.com,z2.idlixku.com,dlv2.playsobat.xyz,e2e.majorplay.net,filelions.site,image.tmdb.org,jeniusplay.com,playsobat.xyz,vidhidepro.com
 # indostream/Dutamovie v10
-86785acfed6bb37ab537d9888eae5045368b7658b16983b6fd5a9639f6931742 network=dutamovie21.co.im,dlv2.playsobat.xyz,embedfirex.xyz,embedpyrox.xyz,hgcloud.to,morencius.com,play.abyssplayer.com,player.abyssplayer.com,playsobat.xyz,pm21.p2pplay.pro,ryderjet.com,veev.to,video.4meplayer.com,vidhidepro.com
+86785acfed6bb37ab537d9888eae5045368b7658b16983b6fd5a9639f6931742 network=dutamovie21.co.im,dutamovie21.today,dlv2.playsobat.xyz,embedfirex.xyz,embedpyrox.xyz,hgcloud.to,morencius.com,play.abyssplayer.com,player.abyssplayer.com,playsobat.xyz,pm21.p2pplay.pro,ryderjet.com,veev.to,video.4meplayer.com,vidhidepro.com
 # indostream/Ngefilm v4
 537679f1f45087dfdbf47aab21f46203125448406129872504b4e11ddb702223 network=new39.ngefilm.site,boosterx.stream,chillx.top,hgcloud.to,morencius.com,ngefilm.store,play.abyssplayer.com,player.abyssplayer.com,playerngefilm21.rpmlive.online,vidhidepro.com,dramiyos-cdn.com
 # indostream/Pencurimovie v8
