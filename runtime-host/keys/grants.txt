@@ -68,7 +68,7 @@ cf39a0ce0884111f9a29e84ab6bdbfbc478181bb9013c69e9f25556f3a56ae35 network=tv12.lk
 # indostream/Dutamovie v10
 86785acfed6bb37ab537d9888eae5045368b7658b16983b6fd5a9639f6931742 network=dutamovie21.co.im,dlv2.playsobat.xyz,embedfirex.xyz,embedpyrox.xyz,hgcloud.to,morencius.com,play.abyssplayer.com,player.abyssplayer.com,playsobat.xyz,pm21.p2pplay.pro,ryderjet.com,veev.to,video.4meplayer.com,vidhidepro.com
 # indostream/Ngefilm v4
-537679f1f45087dfdbf47aab21f46203125448406129872504b4e11ddb702223 network=new39.ngefilm.site,boosterx.stream,chillx.top,hgcloud.to,morencius.com,ngefilm.store,play.abyssplayer.com,player.abyssplayer.com,playerngefilm21.rpmlive.online,vidhidepro.com
+537679f1f45087dfdbf47aab21f46203125448406129872504b4e11ddb702223 network=new39.ngefilm.site,boosterx.stream,chillx.top,hgcloud.to,morencius.com,ngefilm.store,play.abyssplayer.com,player.abyssplayer.com,playerngefilm21.rpmlive.online,vidhidepro.com,dramiyos-cdn.com
 # indostream/Pencurimovie v8
 87fb44546d3019667fc89e70307d4933885f71d66b10826cac32d3959137e05f network=ww44.pencurimovie.baby,raw.githubusercontent.com
 # indostream/DramaQu v4
