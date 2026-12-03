@@ -296,10 +296,20 @@ class CompanionService : Service() {
                     tok != token -> 401 to errorJson(Err.AUTH, "Token salah/hilang")
                     path == "/import" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val f = File(filesDir, "extensions/incoming.cs3"); f.parentFile?.mkdirs()
-                        f.writeBytes(Base64.decode(j.getString("contentBase64"), Base64.DEFAULT))
+                        // Setiap impor menulis berkas tibanya sendiri secara
+                        // atomik (lihat IncomingArtifacts): nama bersama yang
+                        // ditimpa di tempat membuat impor bersamaan saling
+                        // memotong zip dan gagal BAD_PACKAGE pada proses segar.
+                        val f = IncomingArtifacts.writeAtomically(
+                            File(filesDir, "extensions"), "incoming", "cs3",
+                            Base64.decode(j.getString("contentBase64"), Base64.DEFAULT),
+                        )
                         val data = Bundle().apply { putString("path", f.absolutePath); putString("sha", j.optString("expectedSha256", null)); putString("repoId", j.optString("repoId", null)) }
-                        200 to callExt(1, data).toString()
+                        try {
+                            200 to callExt(1, data).toString()
+                        } finally {
+                            IncomingArtifacts.discard(f)
+                        }
                     }
                     path == "/providers" -> 200 to callExt(3, Bundle()).toString()
                     path == "/delete" && method == "POST" -> {
@@ -329,10 +339,16 @@ class CompanionService : Service() {
                     path == "/kodi/probe" && method == "POST" -> 200 to callPy(4, Bundle()).toString()
                     path == "/js/import" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val f = File(filesDir, "js-extensions/incoming.js3"); f.parentFile?.mkdirs()
-                        f.writeBytes(Base64.decode(j.getString("contentBase64"), Base64.DEFAULT))
+                        val f = IncomingArtifacts.writeAtomically(
+                            File(filesDir, "js-extensions"), "incoming", "js3",
+                            Base64.decode(j.getString("contentBase64"), Base64.DEFAULT),
+                        )
                         val data = Bundle().apply { putString("path", f.absolutePath); putString("sha", j.optString("expectedSha256", null)) }
-                        200 to callJs(1, data).toString()
+                        try {
+                            200 to callJs(1, data).toString()
+                        } finally {
+                            IncomingArtifacts.discard(f)
+                        }
                     }
                     path == "/js/providers" -> 200 to callJs(3, Bundle()).toString()
                     path == "/js/info" -> 200 to callJs(4, Bundle()).toString()
