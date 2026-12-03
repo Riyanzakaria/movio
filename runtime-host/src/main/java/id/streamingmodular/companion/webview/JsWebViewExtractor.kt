@@ -42,6 +42,11 @@ object JsWebViewExtractor {
     private const val POLL_MS = 200L
     private const val HTML_CHECK_MS = 500L
 
+    // Penilaian bersih hanya sah dari cuplikan substantif: dokumen awal yang
+    // masih kosong (outerHTML beberapa puluh karakter) belum membuktikan
+    // apa pun tentang halaman yang sebenarnya akan dimuat.
+    private const val MIN_CLEARING_SNIPPET_CHARS = 64
+
     // Satu sesi WebView pada satu waktu untuk seluruh proses: WebView berat
     // dan halaman embed tidak bisa dipercaya perilakunya bila ditumpuk.
     private val sessionMutex = Mutex()
@@ -196,15 +201,21 @@ object JsWebViewExtractor {
                                 } else {
                                     ""
                                 }
-                                val wasCleared = gate.isCleared()
-                                gate.onAssessment(
-                                    ChallengeDetector.isChallenge(
-                                        webView.url, webView.title, snippet,
-                                    ),
-                                    System.currentTimeMillis(),
+                                val isChallenge = ChallengeDetector.isChallenge(
+                                    webView.url, webView.title, snippet,
                                 )
-                                if (!wasCleared && gate.isCleared()) {
-                                    Log.i(TAG, "challenge check passed embed=${logTarget(embedUrl)}")
+                                if (isChallenge) {
+                                    gate.onAssessment(
+                                        isChallenge = true, System.currentTimeMillis(),
+                                    )
+                                } else if (snippet.length >= MIN_CLEARING_SNIPPET_CHARS) {
+                                    val wasCleared = gate.isCleared()
+                                    gate.onAssessment(
+                                        isChallenge = false, System.currentTimeMillis(),
+                                    )
+                                    if (!wasCleared && gate.isCleared()) {
+                                        Log.i(TAG, "challenge check passed embed=${logTarget(embedUrl)}")
+                                    }
                                 }
                             }
                         }
