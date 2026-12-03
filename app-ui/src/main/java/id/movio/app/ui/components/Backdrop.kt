@@ -163,15 +163,7 @@ fun HeroArtImage(
 @Composable
 fun HeroStage(
     slides: List<HomeHeroSlide>,
-    selectedChip: HomeChipSelection,
-    availableChips: List<Pair<HomeChipSelection, String>>,
-    activeGenre: String?,
-    hasMoreFilter: Boolean,
     isSaved: (titleKey: String) -> Boolean,
-    onSelectChip: (HomeChipSelection) -> Unit,
-    onOpenGenrePicker: () -> Unit,
-    onClearGenre: () -> Unit,
-    onOpenFilterSheet: () -> Unit,
     onPlaySlide: (HomeHeroSlide) -> Unit,
     onToggleSaveSlide: (HomeHeroSlide) -> Unit,
     onOpenDetailSlide: (HomeHeroSlide) -> Unit,
@@ -207,19 +199,12 @@ fun HeroStage(
                 .movioTopInsetPadding()
                 .padding(top = 56.dp),
         ) {
-            HomeChipBar(
-                selectedChip = selectedChip,
-                availableChips = availableChips,
-                activeGenre = activeGenre,
-                hasMoreFilter = hasMoreFilter,
-                onSelectChip = onSelectChip,
-                onOpenGenrePicker = onOpenGenrePicker,
-                onClearGenre = onClearGenre,
-                onOpenFilterSheet = onOpenFilterSheet,
-                transparentSurface = true,
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
+            // Bar chip tidak lagi tinggal di dalam panggung: satu-satunya
+            // bar chip ada di bar lengket atas Beranda, supaya bar atas
+            // selalu satu permukaan yang utuh. Ruang setinggi bar chip
+            // lama (44dp) + jarak 14dp dipertahankan di sini supaya posisi
+            // pager dan tinggi total panggung tidak bergeser sedikit pun.
+            Spacer(modifier = Modifier.height(58.dp))
 
             HorizontalPager(
                 state = pagerState,

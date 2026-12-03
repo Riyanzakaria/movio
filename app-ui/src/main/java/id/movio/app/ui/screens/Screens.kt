@@ -57,7 +57,9 @@ import id.movio.app.ui.components.EmptyState
 import id.movio.app.ui.components.FilterSheet
 import id.movio.app.ui.components.GenrePickerSheet
 import id.movio.app.ui.components.HeroStage
+import id.movio.app.ui.components.HomeBarFade
 import id.movio.app.ui.components.HomeChipBar
+import id.movio.app.ui.components.movioTopInsetPadding
 import id.movio.app.ui.components.HomePortraitCard
 import id.movio.app.ui.components.HomeSkeleton
 import id.movio.app.ui.components.LandscapeEpisodeCard
@@ -324,9 +326,22 @@ fun BerandaScreen(
 
             val listState = TabStateStore.homeListState
             val heroThresholdPx = with(LocalDensity.current) { 360.dp.toPx() }
-            val pastHeroThreshold by remember {
+            val hasHeroSlides = assembled.heroSlides.isNotEmpty()
+            // Alpha latar bar atas digerakkan fraksi gulir hero lewat
+            // derivedStateOf: hanya pembaca latar yang berkomposisi ulang
+            // saat nilainya berubah, bukan seluruh Beranda. Tanpa slide
+            // hero, bar padat sejak awal karena tidak ada seni di bawahnya.
+            val heroBarAlpha by remember(hasHeroSlides) {
                 derivedStateOf {
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= heroThresholdPx
+                    if (!hasHeroSlides) {
+                        1f
+                    } else {
+                        HomeBarFade.alpha(
+                            firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                            firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
+                            thresholdPx = heroThresholdPx,
+                        )
+                    }
                 }
             }
 
@@ -355,21 +370,7 @@ fun BerandaScreen(
                             item(key = "hero_stage") {
                                 HeroStage(
                                     slides = assembled.heroSlides,
-                                    selectedChip = selectedChip,
-                                    availableChips = availableChips,
-                                    activeGenre = activeGenre,
-                                    hasMoreFilter = hasMoreFilter,
                                     isSaved = { key -> key in savedKeys },
-                                    onSelectChip = { chip ->
-                                        selectedChip = chip
-                                        activeGenre = null
-                                        if (filter.kind != null) {
-                                            onFilterChange(filter.copy(kind = null))
-                                        }
-                                    },
-                                    onOpenGenrePicker = { showGenreSheet = true },
-                                    onClearGenre = { activeGenre = null },
-                                    onOpenFilterSheet = { showFilterSheet = true },
                                     onPlaySlide = { slide -> onPlayTitle(slide.card.primary) },
                                     onToggleSaveSlide = { slide ->
                                         val card = slide.card
@@ -399,29 +400,19 @@ fun BerandaScreen(
                                 )
                             }
                         } else {
-                            item(key = "empty_hero_chips") {
+                            item(key = "empty_hero_spacer") {
+                                // Tanpa slide hero pun bar chip tetap tinggal
+                                // di bar lengket atas, jadi daftar hanya butuh
+                                // ruang kosong setinggi bar itu (header 56dp +
+                                // bar chip 44dp + garis pemisah 1dp, di bawah
+                                // inset status bar) supaya isi pertama tidak
+                                // tertutup bar.
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 64.dp),
+                                        .movioTopInsetPadding(),
                                 ) {
-                                    HomeChipBar(
-                                        selectedChip = selectedChip,
-                                        availableChips = availableChips,
-                                        activeGenre = activeGenre,
-                                        hasMoreFilter = hasMoreFilter,
-                                        onSelectChip = { chip ->
-                                            selectedChip = chip
-                                            activeGenre = null
-                                            if (filter.kind != null) {
-                                                onFilterChange(filter.copy(kind = null))
-                                            }
-                                        },
-                                        onOpenGenrePicker = { showGenreSheet = true },
-                                        onClearGenre = { activeGenre = null },
-                                        onOpenFilterSheet = { showFilterSheet = true },
-                                        transparentSurface = false,
-                                    )
+                                    Spacer(modifier = Modifier.height(101.dp))
                                 }
                             }
                         }
@@ -492,43 +483,41 @@ fun BerandaScreen(
                         }
                     }
 
-                    // Header + ChipBar lengket saat menggulir melewati ~70% Hero (tanpa memicu rekomposisi Beranda).
+                    // Bar atas Beranda yang satu-satunya: header dan bar chip
+                    // adalah satu permukaan lengket yang selalu ada. Latarnya
+                    // memudar bertahap mengikuti gulir hero (transparan di
+                    // puncak, padat penuh di ambang gulir) lewat heroBarAlpha,
+                    // jadi tidak ada bar kedua di dalam hero dan tidak ada
+                    // pertukaran latar seketika.
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .background(MovioColors.Bg.copy(alpha = heroBarAlpha)),
                     ) {
                         MovioTabHeader(
                             title = "Beranda",
                             onOpenSettings = onOpenSettings,
-                            backgroundColor = if (pastHeroThreshold || assembled.heroSlides.isEmpty()) {
-                                MovioColors.Bg
-                            } else {
-                                Color.Transparent
-                            },
+                            backgroundColor = Color.Transparent,
                         )
-                        if (pastHeroThreshold && assembled.heroSlides.isNotEmpty()) {
-                            Column(modifier = Modifier.background(MovioColors.Bg)) {
-                                HomeChipBar(
-                                    selectedChip = selectedChip,
-                                    availableChips = availableChips,
-                                    activeGenre = activeGenre,
-                                    hasMoreFilter = hasMoreFilter,
-                                    onSelectChip = { chip ->
-                                        selectedChip = chip
-                                        activeGenre = null
-                                        if (filter.kind != null) {
-                                            onFilterChange(filter.copy(kind = null))
-                                        }
-                                    },
-                                    onOpenGenrePicker = { showGenreSheet = true },
-                                    onClearGenre = { activeGenre = null },
-                                    onOpenFilterSheet = { showFilterSheet = true },
-                                    transparentSurface = false,
-                                )
-                                HorizontalDivider(color = MovioColors.Line)
-                            }
-                        }
+                        HomeChipBar(
+                            selectedChip = selectedChip,
+                            availableChips = availableChips,
+                            activeGenre = activeGenre,
+                            hasMoreFilter = hasMoreFilter,
+                            onSelectChip = { chip ->
+                                selectedChip = chip
+                                activeGenre = null
+                                if (filter.kind != null) {
+                                    onFilterChange(filter.copy(kind = null))
+                                }
+                            },
+                            onOpenGenrePicker = { showGenreSheet = true },
+                            onClearGenre = { activeGenre = null },
+                            onOpenFilterSheet = { showFilterSheet = true },
+                            transparentSurface = true,
+                        )
+                        HorizontalDivider(color = MovioColors.Line.copy(alpha = heroBarAlpha))
                     }
                 }
             }
