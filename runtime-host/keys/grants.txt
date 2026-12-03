@@ -9,6 +9,10 @@
 e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=layaranime
 21060e44e73398f189700f39d02fe238228a7c678a5732fd6f0171cea5ddef87 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=pencurimovie
 527c442274ffa62662eb1b3b7b2611c3be856852cd68083ad5726932d771c0bf network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=klikxxi
+# cloudx/KlikXXi v1 (live) — domain dari Website.json config plugin; klikxxi.shop
+# mengalihkan ke klikxxi.app (tangkapan live 3 Des), embed judul di voe.sx,
+# vidhidepre.com, fireload.com (halaman judul live), sisanya string DEX plugin.
+527c442274ffa62662eb1b3b7b2611c3be856852cd68083ad5726932d771c0bf network=klikxxi.shop,klikxxi.app,raw.githubusercontent.com,hglink.to,voe.sx,vidhidepre.com,fireload.com
 # --- Izin live per pin: host = daftar host yang dirujuk kode plugin itu sendiri.
 # Hak konten semua kandidat di bagian ini belum terverifikasi — tampilkan apa adanya.
 # indostream/Anichin v6
