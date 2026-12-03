@@ -14,7 +14,6 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.getQualityFromName
 import id.streamingmodular.companion.HostNetwork
 import java.io.ByteArrayInputStream
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -40,8 +39,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 object JsWebViewExtractor {
     private const val TAG = "MovioJsExt"
     private const val SESSION_TIMEOUT_MS = 30_000L
-    private const val EARLY_EXIT_AFTER_CAPTURE_MS = 1_500L
     private const val POLL_MS = 200L
+    private const val HTML_CHECK_MS = 500L
 
     // Satu sesi WebView pada satu waktu untuk seluruh proses: WebView berat
     // dan halaman embed tidak bisa dipercaya perilakunya bila ditumpuk.
@@ -108,8 +107,9 @@ object JsWebViewExtractor {
         val context = WebViewFallbackRuntime.appContext
             ?: return emptyList<Pair<String, StreamUrlClassifier.Kind>>() to SessionEnd.Failed
         Log.i(TAG, "session start embed=${logTarget(embedUrl)}")
-        val collector = StreamCandidateCollector()
-        val firstCaptureAt = AtomicLong(0L)
+        // Tangkapan ditahan gerbang sampai penilaian tantangan pertama selesai
+        // bersih; tantangan yang terlihat kapan pun membuang semuanya.
+        val gate = SessionCaptureGate()
         var endReason: SessionEnd = SessionEnd.TimedOut
 
         val links: List<Pair<String, StreamUrlClassifier.Kind>> = withContext(Dispatchers.Main) {
@@ -146,8 +146,7 @@ object JsWebViewExtractor {
                                 emptyMap(), ByteArrayInputStream(ByteArray(0)),
                             )
                         }
-                        if (collector.offer(reqUrl)) {
-                            firstCaptureAt.compareAndSet(0L, System.currentTimeMillis())
+                        if (gate.offer(reqUrl, System.currentTimeMillis())) {
                             Log.i(TAG, "capture ${logTarget(reqUrl)}")
                         }
                         return null
@@ -155,7 +154,7 @@ object JsWebViewExtractor {
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                         if (ChallengeDetector.isChallenge(url, view.title, null)) {
-                            endReason = SessionEnd.Challenge
+                            gate.onAssessment(isChallenge = true, System.currentTimeMillis())
                         }
                     }
                 }
@@ -163,45 +162,67 @@ object JsWebViewExtractor {
 
                 val deadline = System.currentTimeMillis() + SESSION_TIMEOUT_MS
                 var lastHtmlCheck = 0L
-                var htmlSnippet: String? = null
                 while (System.currentTimeMillis() < deadline) {
-                    if (endReason == SessionEnd.Challenge) break
-                    val capturedAt = firstCaptureAt.get()
-                    if (capturedAt != 0L &&
-                        System.currentTimeMillis() - capturedAt >= EARLY_EXIT_AFTER_CAPTURE_MS
-                    ) {
+                    if (gate.isChallengeDetected()) {
+                        endReason = SessionEnd.Challenge
+                        break
+                    }
+                    // Keluar-dini hanya dari tangkapan yang sudah lolos
+                    // penilaian tantangan pertama (keputusan gerbang).
+                    if (gate.earlyExitReady(System.currentTimeMillis())) {
                         endReason = SessionEnd.Captured
                         break
                     }
+                    // Penanda kuat pada URL/judul saja sudah cukup menutup
+                    // sesi; jalur ini tidak pernah membuka penahanan.
+                    if (ChallengeDetector.isChallenge(webView.url, webView.title, null)) {
+                        gate.onAssessment(isChallenge = true, System.currentTimeMillis())
+                        continue
+                    }
                     val now = System.currentTimeMillis()
-                    if (now - lastHtmlCheck >= 1_000L) {
+                    if (now - lastHtmlCheck >= HTML_CHECK_MS) {
                         lastHtmlCheck = now
                         // Judul + cuplikan muatan awal cukup untuk mengenali
                         // halaman tantangan; isi halaman tidak disimpan.
-                        if (ChallengeDetector.isChallenge(webView.url, webView.title, htmlSnippet)) {
-                            endReason = SessionEnd.Challenge
-                            break
-                        }
+                        // Hasil evaluasi inilah penilaian yang dicatat gerbang:
+                        // bersih membuka penahanan, tantangan membuang sesi.
                         webView.evaluateJavascript(
                             "(function(){try{return document.documentElement.outerHTML.slice(0,4000)}catch(e){return ''}})()"
                         ) { result ->
-                            if (result != null && result.length > 2) {
-                                htmlSnippet = result.trim('"')
-                                    .replace("\\u003C", "<").replace("\\\"", "\"")
+                            if (result != null) {
+                                val snippet = if (result.length > 2) {
+                                    result.trim('"')
+                                        .replace("\\u003C", "<").replace("\\\"", "\"")
+                                } else {
+                                    ""
+                                }
+                                val wasCleared = gate.isCleared()
+                                gate.onAssessment(
+                                    ChallengeDetector.isChallenge(
+                                        webView.url, webView.title, snippet,
+                                    ),
+                                    System.currentTimeMillis(),
+                                )
+                                if (!wasCleared && gate.isCleared()) {
+                                    Log.i(TAG, "challenge check passed embed=${logTarget(embedUrl)}")
+                                }
                             }
                         }
                     }
                     delay(POLL_MS)
                 }
+                if (gate.isChallengeDetected()) {
+                    endReason = SessionEnd.Challenge
+                }
                 if (endReason == SessionEnd.Challenge) {
                     Log.i(TAG, "challenge ACCESS_CHALLENGE embed=${logTarget(embedUrl)}")
-                } else if (endReason == SessionEnd.TimedOut && collector.isEmpty()) {
+                } else if (endReason == SessionEnd.TimedOut && gate.isEmpty()) {
                     Log.i(TAG, "timeout no-capture embed=${logTarget(embedUrl)}")
                 }
-                collector.candidates()
+                gate.publishable()
             } catch (e: Throwable) {
                 Log.w(TAG, "session failed embed=${logTarget(embedUrl)}: ${e.javaClass.simpleName}")
-                collector.candidates()
+                gate.publishable()
             } finally {
                 // Isolasi antar sesi: cookie (termasuk milik tantangan) dibuang
                 // dan WebView dihancurkan, selalu di main thread.
