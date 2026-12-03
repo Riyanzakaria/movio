@@ -107,7 +107,7 @@ cfaa4f793682813187ffc3a0ae284b20233dc2612d2cfef250bbccf72ec3e616 network=free.la
 d3dd46ed56af6a704f689541a717f8f99c3c02f907125531f42d80b11041684b network=ssstik.tv,playcinematic.com,abyssplayer.com,acek-cdn.com
 # cloudx/Nomat v1
 # cloudx/Nomat v1 (pin diperbaiki dari salah ketik)
-acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org
+acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org
 # cloudx/Pusatmovie v1
 d1ac2b4bad4cfec0fd5fc357cf30b5be259c7ba56031428c13a07cd9024c9826 network=refugepdx.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,luluvdo.com,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,bretschundler.org,lplaygo.com,iamcdn.net,lplaygo.com,iamcdn.net
 # Hibah artefak seed bertanda tangan operator untuk Kawanfilm v1
