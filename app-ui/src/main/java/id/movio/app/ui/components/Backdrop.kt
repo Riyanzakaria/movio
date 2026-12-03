@@ -57,6 +57,16 @@ import id.movio.domain.HomeHeroSlide
 
 private const val MIN_SHARP_BACKDROP_WIDTH_PX = 640
 
+// Slot hero Beranda dikunci per bagian supaya setiap slide carousel memakai
+// ukuran yang persis sama: seni 287 + judul 84 + meta 26 + jarak 18 +
+// tombol 50 + bantalan vertikal halaman 4 = 469. Slot judul diberi ruang di
+// atas dua baris teks persis (2 x 39dp) karena bantalan font bawaan ikut
+// terukur; 78dp persis membuat judul dua baris terpotong menjadi satu.
+private val HERO_ART_SLOT_HEIGHT = 287.dp
+private val HERO_TITLE_SLOT_HEIGHT = 84.dp
+private val HERO_META_SLOT_HEIGHT = 26.dp
+private val HERO_PAGE_HEIGHT = 469.dp
+
 /**
  * Penampil latar besar bersama untuk Hero Beranda, Backdrop Detail, dan latar Pemutar:
  * menampilkan gambar tajam full-bleed hanya jika merupakan backdrop lanskap beresolusi layak;
@@ -177,7 +187,9 @@ fun HeroStage(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HERO_PAGE_HEIGHT),
             ) { pageIndex ->
                 val slide = slides[pageIndex]
                 val card = slide.card
@@ -191,9 +203,19 @@ fun HeroStage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(HERO_PAGE_HEIGHT)
                         .padding(horizontal = 20.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // Slot seni tetap 287dp untuk semua slide: poster tengah
+                    // 267dp + jarak 20dp, atau ruang backdrop penuh tepi
+                    // dengan tinggi yang persis sama.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(HERO_ART_SLOT_HEIGHT),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                     if (!showFullBleedPage) {
                         Box(
                             modifier = Modifier
@@ -219,46 +241,64 @@ fun HeroStage(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
                     } else {
-                        // Ruang seni penuh tepi untuk backdrop TMDB agar tinggi hero tetap ±520dp dan judul duduk rapi di bawah.
-                        Spacer(
+                        // Ruang seni penuh tepi untuk backdrop TMDB: mengisi
+                        // slot yang sama persis dengan mode poster di atas.
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(228.dp)
+                                .fillMaxSize()
                                 .clickable(interactionSource = cardInteraction, indication = null) {
                                     onOpenDetailSlide(slide)
                                 },
                         )
                     }
+                    }
 
-                    Text(
-                        text = card.cleanTitle,
-                        style = MovioType.DisplayHero,
-                        color = MovioColors.TextPrimary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    // Slot judul tetap dua baris untuk semua slide, supaya
+                    // judul satu baris tidak menarik tombol ke atas.
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenDetailSlide(slide) },
-                    )
+                            .height(HERO_TITLE_SLOT_HEIGHT),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = card.cleanTitle,
+                            style = MovioType.DisplayHero,
+                            color = MovioColors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenDetailSlide(slide) },
+                        )
+                    }
 
                     val metaDisplay = buildList {
                         if (slide.genreLine.isNotBlank()) add(slide.genreLine)
                         if (slide.metaLine.isNotBlank()) add(slide.metaLine)
                     }.joinToString(" • ")
-                    if (metaDisplay.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = metaDisplay,
-                            style = MovioType.HeroMeta,
-                            color = MovioColors.TextValue,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    // Slot meta tetap satu baris untuk semua slide, termasuk
+                    // slide yang garis metanya kosong.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(HERO_META_SLOT_HEIGHT)
+                            .padding(top = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (metaDisplay.isNotBlank()) {
+                            Text(
+                                text = metaDisplay,
+                                style = MovioType.HeroMeta,
+                                color = MovioColors.TextValue,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
