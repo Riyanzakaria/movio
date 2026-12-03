@@ -114,6 +114,10 @@ d3dd46ed56af6a704f689541a717f8f99c3c02f907125531f42d80b11041684b network=ssstik.
 acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org
 # cloudx/Pusatmovie v1
 d1ac2b4bad4cfec0fd5fc357cf30b5be259c7ba56031428c13a07cd9024c9826 network=refugepdx.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,luluvdo.com,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,bretschundler.org,lplaygo.com,iamcdn.net,lplaygo.com,iamcdn.net
+# cloudx/Dutamovie v1 (live) — main dari Website.json config plugin:
+# itoshii-movie.com, yang hari ini mengalihkan ke arringtonaccuracy.com
+# (tangkapan live 3 Des); host lain dari string DEX plugin itu sendiri.
+602e9e7655cddf7ba9e2c5f61b4741920daec20bed2df3d770276fabd215da0c network=itoshii-movie.com,arringtonaccuracy.com,raw.githubusercontent.com,api.gofile.io,gofile.io,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,movearnpre.com,ryderjet.com
 # Hibah artefak seed bertanda tangan operator untuk Kawanfilm v1
 # (kunci = sidik isi manifest||dex dari daftar movio-seed; host sama
 # dengan hibah kunci pin-nya di atas).
