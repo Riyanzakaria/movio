@@ -84,7 +84,7 @@ f9c3e7046b442ac7263a6ad90abff5e25208960087846fe9ca987151d7514b0b network=tv.nont
 # cloudx/Savefilm v1
 5bb52630a1c5fc326ace7665c43a645cd2555dc7b925f32cdb740908334e4329 network=new13.savefilm21info.com,hgcloud.to,bingezove.com,dhcplay.com,dingtezuni.com,dintezuvio.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,short.icu,abyssplayer.com,acek-cdn.com
 # cloudx/WGFilm21 v1
-35832a5e612b5931564a24fbbe042b125fc92ba495c4734d157f54375eead0d8 network=alternatif3.wgfilm21.net,gowatchs-1.wgfilm21.net,api.gofile.io,gofile.io,bingezove.com,dhtpre.com,dingtezuni.com,dinisglows.com,dintezuvio.com,idfl.seeks.cloud,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,smoothpre.com,abyssplayer.com,acek-cdn.com
+35832a5e612b5931564a24fbbe042b125fc92ba495c4734d157f54375eead0d8 network=alternatif3.wgfilm21.net,gowatchs-1.wgfilm21.net,api.gofile.io,gofile.io,bingezove.com,dhtpre.com,dingtezuni.com,dinisglows.com,dintezuvio.com,idfl.seeks.cloud,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,smoothpre.com,abyssplayer.com,acek-cdn.com,iamcdn.net,embedorigin.cc,iamcdn.net,embedorigin.cc
 # extcloud-tpadev/FilmApik v2
 8903763a36739872894f988c0886f59af13118ec9199234f104dccf47c9b5be6 network=filmapik.singles
 # extcloud-tpadev/KisskhProvider v16
@@ -107,9 +107,9 @@ cfaa4f793682813187ffc3a0ae284b20233dc2612d2cfef250bbccf72ec3e616 network=free.la
 d3dd46ed56af6a704f689541a717f8f99c3c02f907125531f42d80b11041684b network=ssstik.tv,playcinematic.com,abyssplayer.com,acek-cdn.com
 # cloudx/Nomat v1
 # cloudx/Nomat v1 (pin diperbaiki dari salah ketik)
-acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com
+acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org
 # cloudx/Pusatmovie v1
-d1ac2b4bad4cfec0fd5fc357cf30b5be259c7ba56031428c13a07cd9024c9826 network=refugepdx.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,luluvdo.com,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,bretschundler.org
+d1ac2b4bad4cfec0fd5fc357cf30b5be259c7ba56031428c13a07cd9024c9826 network=refugepdx.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,luluvdo.com,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,bretschundler.org,lplaygo.com,iamcdn.net
 # Hibah artefak seed bertanda tangan operator untuk Kawanfilm v1
 # (kunci = sidik isi manifest||dex dari daftar movio-seed; host sama
 # dengan hibah kunci pin-nya di atas).
