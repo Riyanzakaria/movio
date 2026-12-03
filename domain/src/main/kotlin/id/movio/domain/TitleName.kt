@@ -52,7 +52,7 @@ object TitleNameCleaner {
     )
 
     fun clean(raw: String): CleanedTitle {
-        var name = raw.trim().replace(Regex("\\s+"), " ")
+        var name = raw.trim().trimStart('#').trim().replace(Regex("\\s+"), " ")
         var quality: String? = null
         var language: String? = null
 

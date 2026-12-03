@@ -7,6 +7,13 @@ import org.junit.Test
 class TitleNameCleanerTest {
 
     @Test
+    fun `awalan pagar dari judul mentah provider dibuang`() {
+        val cleaned = TitleNameCleaner.clean("#Zombie Sagashitemasu")
+        assertEquals("Zombie Sagashitemasu", cleaned.name)
+        assertNull(cleaned.quality)
+    }
+
+    @Test
     fun `kasus nyata temurun token resolusi di ekor dibuang jadi lencana`() {
         val cleaned = TitleNameCleaner.clean("Temurun (2024) 1080p")
         assertEquals("Temurun (2024)", cleaned.name)

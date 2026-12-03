@@ -110,7 +110,11 @@ object HomeTitleNormalizer {
     )
 
     fun parse(raw: String, providerLang: String = "", sectionHint: String = ""): ParsedCardText {
-        val trimmed = raw.trim().replace(missingSpaceAfterApostropheS, " ")
+        // Awalan pagar pada judul mentah provider (mis. "#Zombie
+        // Sagashitemasu") adalah sisa penanda daftar sumber, bukan bagian
+        // judul; tanpa dibuang di sini ia bocor ke semua permukaan yang
+        // menampilkan judul sesi dan riwayat.
+        val trimmed = raw.trim().trimStart('#').trim().replace(missingSpaceAfterApostropheS, " ")
         val trailingEpMatch = trailingEpisodeRegex.find(trimmed)
         val hasDub = dubMarker.containsMatchIn(trimmed) || dubMarker.containsMatchIn(sectionHint)
         val hasSub = !hasDub && (

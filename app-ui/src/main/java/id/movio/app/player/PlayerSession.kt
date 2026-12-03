@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import id.movio.domain.EpisodeData
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.SessionPositionStore
 import id.movio.domain.SourceTitle
 
@@ -65,7 +66,10 @@ object PlayerSession {
         private set
 
     fun beginSession(title: String) {
-        sessionTitle = title
+        // Judul sesi dinormalkan di titik masuk ini, bukan di UI mini-player,
+        // supaya tidak ada jalur putar yang bisa membocorkan judul mentah
+        // provider ke bar mini-player.
+        sessionTitle = HomeTitleNormalizer.parse(title).cleanTitle
     }
 
     fun closeSession() {

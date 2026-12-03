@@ -2,6 +2,7 @@ package id.movio.app.data
 
 import id.movio.domain.EpisodeMatcher
 import id.movio.domain.HistoryRow
+import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.RetentionPolicy
 import id.movio.domain.ResumePolicy
 import id.movio.domain.TasteResolver
@@ -67,7 +68,10 @@ class LibraryRepository(
                     titleKey = record.titleKey,
                     episodeIndex = record.episodeIndex,
                     episodeNumber = record.episodeNumber,
-                    titleName = record.titleName,
+                    // Nama yang tersimpan di riwayat selalu hasil normalisasi
+                    // domain, jadi rel Lanjutkan dan tab Riwayat tidak pernah
+                    // mewarisi embel-embel mentah provider dari jalur putar mana pun.
+                    titleName = HomeTitleNormalizer.parse(record.titleName).cleanTitle,
                     kind = record.kind,
                     year = record.year,
                     posterUrl = record.posterUrl,

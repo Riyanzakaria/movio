@@ -46,6 +46,32 @@ class HomeAssemblyTest {
     }
 
     @Test
+    fun normalizerStripsLeadingHashFromProviderTitles() {
+        // Judul mentah yang bocor ke mini-player di HP pemilik: awalan pagar
+        // adalah sisa penanda daftar sumber, bukan bagian judul.
+        val parsed = HomeTitleNormalizer.parse("#Zombie Sagashitemasu")
+        assertEquals("Zombie Sagashitemasu", parsed.cleanTitle)
+
+        val withSub = HomeTitleNormalizer.parse("#Zombie Sagashitemasu Subtitle Indonesia", providerLang = "id")
+        assertEquals("Zombie Sagashitemasu", withSub.cleanTitle)
+        assertTrue(withSub.isSub)
+
+        val bracketed = HomeTitleNormalizer.parse("#Zombie Sagashitemasu [SUB INDO]")
+        assertEquals("Zombie Sagashitemasu", bracketed.cleanTitle)
+        assertTrue(bracketed.isSub)
+
+        val withEpisode = HomeTitleNormalizer.parse("#Zombie Sagashitemasu Episode 3 Sub Indo", providerLang = "id")
+        assertEquals("Zombie Sagashitemasu", withEpisode.cleanTitle)
+        assertEquals("Ep. 3", withEpisode.episodeBadge)
+
+        // Pagar di tengah judul yang sah tidak disentuh.
+        assertEquals(
+            "Zombie Sagashitemasu",
+            HomeTitleNormalizer.parse("  ##  Zombie Sagashitemasu  ").cleanTitle,
+        )
+    }
+
+    @Test
     fun top10OnlyAppearsWhenExactTenTitlesQualify() {
         val nineItems = (1..9).map {
             makeItem("Judul $it", providerId = "p1", providerName = "Otakudesu", genres = listOf("Action"))
