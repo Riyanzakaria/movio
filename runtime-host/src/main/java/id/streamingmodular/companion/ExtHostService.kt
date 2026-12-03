@@ -19,8 +19,11 @@ import java.util.concurrent.TimeUnit
  *
  *  Konkurensi terbatas (pengganti model serial lama): pesan TIDAK lagi
  *  dikerjakan di main looper :ext. Handler hanya menyalin isi pesan lalu
- *  menyerahkan ke kolam pekerja terbatas (maks 3 bersamaan, antrean 8);
- *  kelebihan beban ditolak seketika dengan kode QUEUE_SATURATED, bukan menumpuk
+ *  menyerahkan ke lajur pekerja sesuai kelas panggilannya (ExtDispatchPolicy):
+ *  resolusi tautan (loadLinks, yang di dalamnya sesi WebView fallback berjalan
+ *  serial dan lama) punya lajur terbatas sendiri, sedangkan pekerjaan katalog
+ *  berjalan di lajur dengan antrean yang menampung fan-out semua provider.
+ *  Kelebihan beban ditolak seketika dengan kode QUEUE_SATURATED, bukan menumpuk
  *  tanpa batas di belakang satu provider yang menggantung. Keadaan gerbang per
  *  panggilan (sesi, allowlist, fixture) thread-local / registry per provider,
  *  jadi dispatch yang berjalan bersamaan tidak saling menimpa. */
@@ -33,11 +36,15 @@ class ExtHostService : Service() {
         val provider: String?, val method: String?, val argsJson: String?,
     )
 
-    private val pool = ThreadPoolExecutor(
-        3, 3, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue(8),
-        { r -> Thread(r, "ext-worker").apply { isDaemon = true } },
+    private fun lanePool(lane: ExtDispatchPolicy.Lane) = ThreadPoolExecutor(
+        ExtDispatchPolicy.workers(lane), ExtDispatchPolicy.workers(lane),
+        0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(ExtDispatchPolicy.queueCapacity(lane)),
+        { r -> Thread(r, "ext-${lane.name.lowercase()}").apply { isDaemon = true } },
     )
+
+    private val catalogPool = lanePool(ExtDispatchPolicy.Lane.CATALOG)
+    private val linksPool = lanePool(ExtDispatchPolicy.Lane.LINKS)
 
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
@@ -52,12 +59,14 @@ class ExtHostService : Service() {
                 method = msg.data.getString("method"),
                 argsJson = msg.data.getString("argsJson"),
             )
+            val lane = ExtDispatchPolicy.laneFor(task.what, task.method)
+            val pool = if (lane == ExtDispatchPolicy.Lane.LINKS) linksPool else catalogPool
             try {
                 pool.execute { dispatch(task) }
             } catch (e: RejectedExecutionException) {
                 reply(task, Bundle().apply {
                     putString("errorCode", Err.QUEUE_SATURATED)
-                    putString("error", "Antrean proses :ext penuh (3 pekerja + 8 antrean) — coba lagi sebentar")
+                    putString("error", ExtDispatchPolicy.saturatedMessage(lane))
                 })
             }
         }
@@ -134,7 +143,8 @@ class ExtHostService : Service() {
     }
     override fun onBind(intent: Intent?): IBinder = messenger.binder
     override fun onDestroy() {
-        pool.shutdownNow()
+        catalogPool.shutdownNow()
+        linksPool.shutdownNow()
         super.onDestroy()
     }
 }
