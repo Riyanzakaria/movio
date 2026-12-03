@@ -1,5 +1,7 @@
 package id.movio.app.ui.components
 
+import androidx.compose.ui.graphics.Color
+
 /**
  * Logika pudar latar bar atas Beranda, sebagai fungsi murni supaya bisa
  * diuji tanpa perangkat.
@@ -33,4 +35,16 @@ object HomeBarFade {
         if (firstVisibleItemScrollOffsetPx <= 0) return 0f
         return (firstVisibleItemScrollOffsetPx / thresholdPx).coerceIn(0f, 1f)
     }
+
+    /**
+     * Warna garis pemisah di tepi bawah bar atas untuk alpha bar [barAlpha].
+     *
+     * Alpha token garis harus DIKALIKAN dengan alpha bar. `Color.copy`
+     * dengan argumen alpha MENGGANTI kanal alpha, bukan mengalikannya —
+     * memanggilnya langsung dengan alpha bar akan mengubah garis rambut
+     * ±8% menjadi putih padat begitu bar mencapai padat penuh, dan dua
+     * kali lebih terang dari seharusnya di tengah gulir.
+     */
+    fun dividerColor(line: Color, barAlpha: Float): Color =
+        line.copy(alpha = line.alpha * barAlpha.coerceIn(0f, 1f))
 }

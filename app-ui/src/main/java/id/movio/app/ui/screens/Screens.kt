@@ -518,7 +518,7 @@ fun BerandaScreen(
                             onOpenFilterSheet = { showFilterSheet = true },
                             transparentSurface = true,
                         )
-                        HorizontalDivider(color = MovioColors.Line.copy(alpha = heroBarAlpha))
+                        HorizontalDivider(color = HomeBarFade.dividerColor(MovioColors.Line, heroBarAlpha))
                     }
                 }
             }
