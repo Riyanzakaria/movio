@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -86,6 +85,7 @@ import id.movio.app.player.PlayerRequestFactory
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
 import id.movio.app.ui.components.BookmarkFilledIcon
+import id.movio.app.ui.components.movioTopInsetPadding
 import id.movio.app.ui.components.BookmarkIcon
 import id.movio.app.ui.components.CheckIcon
 import id.movio.app.ui.components.ChevronLeftIcon
@@ -328,7 +328,7 @@ fun DetailScreen(
                     onBack = onBack,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .statusBarsPadding()
+                        .movioTopInsetPadding()
                         .padding(start = 16.dp, top = 12.dp),
                 )
             }
@@ -358,7 +358,7 @@ fun DetailScreen(
                     onBack = onBack,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .statusBarsPadding()
+                        .movioTopInsetPadding()
                         .padding(start = 16.dp, top = 12.dp),
                 )
             }
@@ -1037,7 +1037,7 @@ private fun DetailStageBackdrop(
             onBack = onBack,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .statusBarsPadding()
+                .movioTopInsetPadding()
                 .padding(start = 16.dp, top = 12.dp),
         )
 
@@ -1419,7 +1419,7 @@ private fun TrailerModalDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MovioColors.Bg)
-                .statusBarsPadding()
+                .movioTopInsetPadding()
                 .navigationBarsPadding(),
         ) {
             Row(

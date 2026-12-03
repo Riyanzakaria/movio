@@ -21,7 +21,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +61,16 @@ import id.movio.app.ui.theme.MovioScrim
 import id.movio.app.ui.theme.MovioType
 
 /**
+ * Inset atas yang wajib dipakai semua header melayang: gabungan status bar
+ * dan potongan layar. statusBarsPadding() polos hanya membaca status bar,
+ * jadi di HP dengan kamera lubang/teardrop header bisa tergambar masuk ke
+ * zona jam & baterai; gabungan ini mengambil yang lebih tinggi dari keduanya.
+ */
+@Composable
+fun Modifier.movioTopInsetPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+
+/**
  * Header tab utama seragam untuk Beranda, Cari, Koleksi, dan Provider:
  * Logo M 38dp + judul tab 21sp + tombol Pengaturan 32dp di kanan.
  */
@@ -71,7 +85,7 @@ fun MovioTabHeader(
         modifier = modifier
             .fillMaxWidth()
             .background(backgroundColor)
-            .statusBarsPadding()
+            .movioTopInsetPadding()
             .height(56.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -114,7 +128,7 @@ fun SubPageHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .movioTopInsetPadding()
             .height(56.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
