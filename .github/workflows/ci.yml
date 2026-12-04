@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      # Omit :app-ui and :runtime-host: runtime-host needs Python/native assets not stored here, and app-ui depends on it.
+      - name: Run JVM unit tests
+        run: gradle :domain:test :provider-core:test :http-adapters:test --configure-on-demand --console=plain
