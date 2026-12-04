@@ -6,6 +6,7 @@ import id.movio.app.runtime.RuntimePrefs
 import id.movio.companionclient.CompanionNotConnectedException
 import id.movio.domain.EpisodeData
 import id.movio.domain.EpisodePageCollapser
+import id.movio.domain.EpisodePageNormalizer
 import id.movio.domain.GenreNormalizer
 import id.movio.domain.GroupedTitle
 import id.movio.domain.LinkOrdering
@@ -204,21 +205,23 @@ class CatalogRepository(
                 }
             }
         }
-        TitleDetailData(
-            providerId = providerId,
-            name = d.optString("name"),
-            url = d.optString("url", url),
-            typeRaw = if (d.isNull("type")) null else d.optString("type"),
-            plot = if (d.isNull("plot")) null else d.optString("plot"),
-            year = if (d.isNull("year")) null else d.optInt("year"),
-            dataUrl = if (d.isNull("dataUrl")) null else d.optString("dataUrl"),
-            episodes = episodes,
-            showStatus = if (d.isNull("showStatus")) null else d.optString("showStatus"),
-            genres = GenreNormalizer.normalizeList(rawGenres),
-            posterUrl = if (d.isNull("posterUrl")) null else d.optString("posterUrl"),
-            backgroundPosterUrl = if (d.isNull("backgroundPosterUrl")) null else d.optString("backgroundPosterUrl"),
-            score = if (d.isNull("score")) null else d.optDouble("score").takeIf { it > 0.0 },
-            cast = cast,
+        EpisodePageNormalizer.normalizeDetail(
+            TitleDetailData(
+                providerId = providerId,
+                name = d.optString("name"),
+                url = d.optString("url", url),
+                typeRaw = if (d.isNull("type")) null else d.optString("type"),
+                plot = if (d.isNull("plot")) null else d.optString("plot"),
+                year = if (d.isNull("year")) null else d.optInt("year"),
+                dataUrl = if (d.isNull("dataUrl")) null else d.optString("dataUrl"),
+                episodes = episodes,
+                showStatus = if (d.isNull("showStatus")) null else d.optString("showStatus"),
+                genres = GenreNormalizer.normalizeList(rawGenres),
+                posterUrl = if (d.isNull("posterUrl")) null else d.optString("posterUrl"),
+                backgroundPosterUrl = if (d.isNull("backgroundPosterUrl")) null else d.optString("backgroundPosterUrl"),
+                score = if (d.isNull("score")) null else d.optDouble("score").takeIf { it > 0.0 },
+                cast = cast,
+            ),
         )
     }
 
@@ -371,17 +374,19 @@ class CatalogRepository(
                 }
             }
             if (sectionGenre != null) itemGenres += sectionGenre
-            out += SourceTitle(
-                providerId = p.id,
-                providerName = p.name,
-                providerLang = p.lang,
-                name = o.optString("name"),
-                url = o.optString("url"),
-                typeRaw = if (o.isNull("type")) null else o.optString("type"),
-                posterUrl = if (o.isNull("posterUrl")) null else o.optString("posterUrl"),
-                year = if (o.isNull("year")) null else o.optInt("year"),
-                quality = if (o.isNull("quality")) null else o.optString("quality"),
-                genres = GenreNormalizer.normalizeList(itemGenres),
+            out += EpisodePageNormalizer.normalizeSearchItem(
+                SourceTitle(
+                    providerId = p.id,
+                    providerName = p.name,
+                    providerLang = p.lang,
+                    name = o.optString("name"),
+                    url = o.optString("url"),
+                    typeRaw = if (o.isNull("type")) null else o.optString("type"),
+                    posterUrl = if (o.isNull("posterUrl")) null else o.optString("posterUrl"),
+                    year = if (o.isNull("year")) null else o.optInt("year"),
+                    quality = if (o.isNull("quality")) null else o.optString("quality"),
+                    genres = GenreNormalizer.normalizeList(itemGenres),
+                ),
             )
         }
         return out
