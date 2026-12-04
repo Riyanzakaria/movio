@@ -93,13 +93,34 @@ object TmdbMatcher {
         return stripped.ifBlank { comparableTitle(raw) }
     }
 
-    /** Kueri dasar sebelum subjudul (":" atau " - ") bila kueri penuh tidak menemukan hasil. */
+    /** Pisahkan tahun telanjang di ekor kueri (mis. "Dexter 2006" -> "Dexter", 2006). */
+    fun splitTrailingYearQuery(query: String): HomeTitleNormalizer.TrailingYearSplit? =
+        HomeTitleNormalizer.extractTrailingBareYear(query)
+
+    /** Daftar kueri cadangan terurut (tanpa tahun telanjang dan/atau tanpa subjudul) bila kueri penuh kosong. */
+    fun fallbackQueries(query: String): List<String> = buildList {
+        val withoutYear = splitTrailingYearQuery(query)?.title
+            ?.takeIf { !it.equals(query, ignoreCase = true) }
+        if (withoutYear != null) {
+            add(withoutYear)
+        }
+        fallbackBaseQuery(query)?.let { add(it) }
+        if (withoutYear != null) {
+            fallbackBaseQuery(withoutYear)?.let { add(it) }
+        }
+    }.distinct()
+
+    /** Kueri dasar sebelum subjudul (":" atau " - ") atau tanpa tahun telanjang di ekor bila kueri penuh tidak menemukan hasil. */
     fun fallbackBaseQuery(query: String): String? {
         val colonIdx = query.indexOf(':')
         val dashIdx = query.indexOf(" - ")
-        val cut = listOf(colonIdx, dashIdx).filter { it > 2 }.minOrNull() ?: return null
-        val prefix = query.substring(0, cut).trim()
-        return prefix.takeIf { it.length >= 3 && !it.equals(query, ignoreCase = true) }
+        val cut = listOf(colonIdx, dashIdx).filter { it > 2 }.minOrNull()
+        if (cut != null) {
+            val prefix = query.substring(0, cut).trim()
+            if (prefix.length >= 3 && !prefix.equals(query, ignoreCase = true)) return prefix
+        }
+        val withoutYear = splitTrailingYearQuery(query)?.title
+        return withoutYear?.takeIf { !it.equals(query, ignoreCase = true) }
     }
 
     /** Pilih satu kandidat terbaik atau null bila tidak ada yang lolos ambang konservatif. */
@@ -110,9 +131,29 @@ object TmdbMatcher {
         candidates: List<TmdbCandidate>,
     ): TmdbCandidate? {
         if (candidates.isEmpty()) return null
+        val qHasSeason = seasonMarker.containsMatchIn(queryName)
+        findBestCandidateMatch(queryName, queryYear, kind, candidates, qHasSeason)?.let { return it }
+
+        val trailingSplit = HomeTitleNormalizer.extractTrailingBareYear(queryName) ?: return null
+        if (queryYear != null && queryYear != trailingSplit.year) return null
+        return findBestCandidateMatch(
+            queryName = trailingSplit.title,
+            queryYear = queryYear ?: trailingSplit.year,
+            kind = kind,
+            candidates = candidates,
+            qHasSeason = qHasSeason,
+        )
+    }
+
+    private fun findBestCandidateMatch(
+        queryName: String,
+        queryYear: Int?,
+        kind: TitleKind,
+        candidates: List<TmdbCandidate>,
+        qHasSeason: Boolean,
+    ): TmdbCandidate? {
         val qNorm = comparableTitle(queryName)
         if (qNorm.isBlank()) return null
-        val qHasSeason = seasonMarker.containsMatchIn(queryName)
 
         var bestCandidate: TmdbCandidate? = null
         var bestScore = Double.NEGATIVE_INFINITY

@@ -198,4 +198,98 @@ class EpisodePageTest {
         )
         assertNull(EpisodePageDetector.fromUrl("/watch/dexter-2006_b6UdVjakCpbnBtM.html"))
     }
+
+    @Test
+    fun normalisasiDetailDexterTahunNullMengisiTahunDanMembersihkanNama() {
+        val detail = movieDetail(name = "Dexter 2006", year = null)
+        val normalized = EpisodePageNormalizer.normalizeDetail(detail)
+
+        assertEquals("TvSeries", normalized.typeRaw)
+        assertEquals(TitleKind.SERIES, normalized.kind)
+        assertEquals(1, normalized.episodes.size)
+        assertEquals(1, normalized.episodes[0].season)
+        assertEquals(1, normalized.episodes[0].episode)
+        assertEquals(2006, normalized.year)
+        assertEquals("Dexter", normalized.name)
+        assertNull(normalized.dataUrl)
+
+        val item = searchItem(name = "Dexter 2006", url = dexterWatchUrl, year = null)
+        val normalizedItem = EpisodePageNormalizer.normalizeSearchItem(item)
+        assertEquals("TvSeries", normalizedItem.typeRaw)
+        assertEquals(TitleKind.SERIES, normalizedItem.kind)
+        assertEquals(2006, normalizedItem.year)
+        assertEquals("Dexter", normalizedItem.name)
+    }
+
+    @Test
+    fun regresiEkstraksiTahunTelanjangDanPenjagaJudul() {
+        val jokerDetail = movieDetail(
+            name = "Joker 2019",
+            url = "https://www.dubbindo.site/watch/joker-2019_ab12cd34.html",
+            year = null,
+        )
+        val normalizedJokerDetail = EpisodePageNormalizer.normalizeDetail(jokerDetail)
+        assertEquals(TitleKind.MOVIE, normalizedJokerDetail.kind)
+        assertEquals("Joker", normalizedJokerDetail.name)
+        assertEquals(2019, normalizedJokerDetail.year)
+
+        val jokerSubDetail = movieDetail(
+            name = "Joker 2019 Sub Indo",
+            url = "https://www.dubbindo.site/watch/joker-2019_ab12cd34.html",
+            year = null,
+        )
+        val normalizedJokerSubDetail = EpisodePageNormalizer.normalizeDetail(jokerSubDetail)
+        assertEquals("Joker", normalizedJokerSubDetail.name)
+        assertEquals(2019, normalizedJokerSubDetail.year)
+
+        val jokerItem = searchItem(
+            name = "Joker 2019 [1080p]",
+            url = "https://www.dubbindo.site/watch/joker-2019_ab12cd34.html",
+            year = null,
+        )
+        val normalizedJokerItem = EpisodePageNormalizer.normalizeSearchItem(jokerItem)
+        assertEquals("Joker", normalizedJokerItem.name)
+        assertEquals(2019, normalizedJokerItem.year)
+
+        val jokerSubItem = searchItem(
+            name = "Joker 2019 Sub Indo",
+            url = "https://www.dubbindo.site/watch/joker-2019_ab12cd34.html",
+            year = null,
+        )
+        val normalizedJokerSubItem = EpisodePageNormalizer.normalizeSearchItem(jokerSubItem)
+        assertEquals(2019, normalizedJokerSubItem.year)
+        val parsedJokerSub = HomeTitleNormalizer.parse(normalizedJokerSubItem.name, normalizedJokerSubItem.providerLang)
+        assertEquals("Joker", parsedJokerSub.cleanTitle)
+        assertEquals(true, parsedJokerSub.isSub)
+
+        val nonYearTitles = listOf("Apollo 13", "Studio 666", "District 9", "Film 1899", "Film 2100", "Title 1080")
+        for (title in nonYearTitles) {
+            val d = movieDetail(name = title, url = "https://example.test/watch/movie.html", year = null)
+            assertSame(d, EpisodePageNormalizer.normalizeDetail(d))
+            val it = searchItem(name = title, url = "https://example.test/watch/movie.html", year = null)
+            assertSame(it, EpisodePageNormalizer.normalizeSearchItem(it))
+        }
+
+        val pureYearTitles = listOf("1917", "2012", "1984")
+        for (title in pureYearTitles) {
+            val d = movieDetail(name = title, url = "https://example.test/watch/year-title.html", year = null)
+            assertSame(d, EpisodePageNormalizer.normalizeDetail(d))
+            val it = searchItem(name = title, url = "https://example.test/watch/year-title.html", year = null)
+            assertSame(it, EpisodePageNormalizer.normalizeSearchItem(it))
+        }
+
+        val withExplicitYear = movieDetail(
+            name = "Wonder Woman 1984",
+            url = "https://example.test/watch/ww84.html",
+            year = 2020,
+        )
+        assertSame(withExplicitYear, EpisodePageNormalizer.normalizeDetail(withExplicitYear))
+
+        val parenYearTitle = movieDetail(
+            name = "Wonder Woman 1984 (2020)",
+            url = "https://example.test/watch/ww84.html",
+            year = null,
+        )
+        assertSame(parenYearTitle, EpisodePageNormalizer.normalizeDetail(parenYearTitle))
+    }
 }

@@ -77,22 +77,33 @@ object EpisodePageNormalizer {
     private const val WIRE_TYPE_SERIES = "TvSeries"
 
     fun normalizeDetail(detail: TitleDetailData): TitleDetailData {
-        if (detail.kind != TitleKind.MOVIE) return detail
-        if (detail.episodes.isNotEmpty()) return detail
-        val dataUrl = detail.dataUrl?.takeIf { it.isNotBlank() } ?: return detail
-
-        val signal = EpisodePageDetector.fromUrl(detail.url)
-            ?: EpisodePageDetector.fromUrl(dataUrl)
-            ?: return detail
-
-        val parsedTitle = HomeTitleNormalizer.parse(detail.name).cleanTitle
-        val normalizedName = if (parsedTitle.isNotEmpty() && parsedTitle != detail.name) {
-            parsedTitle
+        val bareYear = if (detail.year == null) {
+            HomeTitleNormalizer.extractTrailingBareYear(detail.name)
         } else {
-            detail.name
+            null
+        }
+        val baseDetail = if (bareYear != null) {
+            detail.copy(name = bareYear.title, year = bareYear.year)
+        } else {
+            detail
         }
 
-        return detail.copy(
+        if (baseDetail.kind != TitleKind.MOVIE) return baseDetail
+        if (baseDetail.episodes.isNotEmpty()) return baseDetail
+        val dataUrl = baseDetail.dataUrl?.takeIf { it.isNotBlank() } ?: return baseDetail
+
+        val signal = EpisodePageDetector.fromUrl(baseDetail.url)
+            ?: EpisodePageDetector.fromUrl(dataUrl)
+            ?: return baseDetail
+
+        val parsedTitle = HomeTitleNormalizer.parse(baseDetail.name).cleanTitle
+        val normalizedName = if (parsedTitle.isNotEmpty() && parsedTitle != baseDetail.name) {
+            parsedTitle
+        } else {
+            baseDetail.name
+        }
+
+        return baseDetail.copy(
             name = normalizedName,
             typeRaw = WIRE_TYPE_SERIES,
             episodes = listOf(
@@ -109,8 +120,40 @@ object EpisodePageNormalizer {
     }
 
     fun normalizeSearchItem(item: SourceTitle): SourceTitle {
-        if (item.kind != TitleKind.MOVIE) return item
-        if (EpisodePageDetector.fromSearchItem(item) == null) return item
-        return item.copy(typeRaw = WIRE_TYPE_SERIES)
+        val nextTypeRaw = if (
+            item.kind == TitleKind.MOVIE &&
+            EpisodePageDetector.fromSearchItem(item) != null
+        ) {
+            WIRE_TYPE_SERIES
+        } else {
+            item.typeRaw
+        }
+
+        val bareYear = if (item.year == null) {
+            HomeTitleNormalizer.extractTrailingBareYear(item.name, item.providerLang)
+        } else {
+            null
+        }
+
+        val nextName = if (bareYear != null) {
+            val parsed = HomeTitleNormalizer.parse(item.name, item.providerLang)
+            if (parsed.episodeBadge == null && !parsed.isSub && !parsed.isDub) {
+                bareYear.title
+            } else {
+                HomeTitleNormalizer.stripYearTokenPreservingMarkers(item.name, bareYear.year)
+            }
+        } else {
+            item.name
+        }
+        val nextYear = bareYear?.year ?: item.year
+
+        if (nextTypeRaw == item.typeRaw && nextName == item.name && nextYear == item.year) {
+            return item
+        }
+        return item.copy(
+            name = nextName,
+            year = nextYear,
+            typeRaw = nextTypeRaw,
+        )
     }
 }

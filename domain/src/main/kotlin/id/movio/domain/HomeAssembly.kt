@@ -95,6 +95,9 @@ object HomeTitleNormalizer {
     private val trailingYearParenRegex = Regex(
         """\s*[\[(]\s*(?:19|20)\d{2}\s*[])]\s*$""",
     )
+    private val trailingBareYearRegex = Regex(
+        """\s+((?:19|20)\d{2})\s*$""",
+    )
     private val trailingSeasonRegex = Regex(
         """(?i)\s*(?:[-—–:|/]\s*)?(?:\b(?:season|musim)\s*\d{1,2}\b|\bS0?\d{1,2}\b)\s*$""",
     )
@@ -108,6 +111,48 @@ object HomeTitleNormalizer {
         val isSub: Boolean,
         val isDub: Boolean,
     )
+
+    data class TrailingYearSplit(
+        val title: String,
+        val year: Int,
+    )
+
+    /**
+     * Ekstrak tahun telanjang (19xx/20xx) di ekor judul bersih bila sisa nama
+     * sesudah pemotongan tidak kosong dan judul tidak sudah memakai tahun dalam kurung.
+     */
+    fun extractTrailingBareYear(raw: String, providerLang: String = ""): TrailingYearSplit? {
+        val clean = parse(raw, providerLang).cleanTitle
+        if (clean.isBlank()) return null
+        val trimmedRaw = raw.trim()
+        val rawClean = TitleNameCleaner.clean(
+            trimmedRaw.replace(bracketReleaseTag, " ")
+                .replace(dubMarker, " ")
+                .replace(subMarker, " ")
+                .replace(multiSpace, " ")
+                .trim()
+                .replace(trailingEpisodeRegex, "")
+                .trim(),
+        ).name
+        if (trailingYearParenRegex.containsMatchIn(rawClean)) return null
+
+        val match = trailingBareYearRegex.find(clean) ?: return null
+        val year = match.groupValues[1].toIntOrNull() ?: return null
+        val stripped = clean.removeRange(match.range)
+            .replace(multiSpace, " ")
+            .trim('-', '—', '–', ':', '|', '/', ' ')
+        if (stripped.isBlank()) return null
+        return TrailingYearSplit(title = stripped, year = year)
+    }
+
+    /** Hapus kemunculan terakhir token tahun telanjang sambil mempertahankan penanda episode/Sub/Dub. */
+    fun stripYearTokenPreservingMarkers(raw: String, year: Int): String {
+        val yearTokenRegex = Regex("""\s+$year(?=\s|$)""")
+        val lastMatch = yearTokenRegex.findAll(raw).lastOrNull() ?: return raw
+        return raw.removeRange(lastMatch.range)
+            .replace(multiSpace, " ")
+            .trim()
+    }
 
     fun parse(raw: String, providerLang: String = "", sectionHint: String = ""): ParsedCardText {
         // Awalan pagar pada judul mentah provider (mis. "#Zombie

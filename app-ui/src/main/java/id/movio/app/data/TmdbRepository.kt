@@ -271,14 +271,18 @@ object TmdbRepository {
             TitleKind.LIVE, TitleKind.TORRENT, TitleKind.ADULT -> return null
         }
 
+        val trailingSplit = TmdbMatcher.splitTrailingYearQuery(primaryQuery)
+        val withoutYearQuery = trailingSplit?.title?.takeIf { !it.equals(primaryQuery, ignoreCase = true) }
         val queries = buildList {
             add(primaryQuery)
-            TmdbMatcher.fallbackBaseQuery(primaryQuery)?.let { add(it) }
-        }
+            addAll(TmdbMatcher.fallbackQueries(primaryQuery))
+        }.distinct()
 
         val candidates = mutableListOf<TmdbCandidate>()
         val seenIds = mutableSetOf<Pair<TmdbMediaType, Int>>()
+        var matchedQuery = primaryQuery
         for (query in queries) {
+            matchedQuery = query
             for (mediaType in searchTypes) {
                 val endpoint = if (mediaType == TmdbMediaType.MOVIE) "search/movie" else "search/tv"
                 val json = getJson(endpoint, mapOf("query" to query, "language" to "id-ID", "include_adult" to "false")) ?: continue
@@ -318,7 +322,13 @@ object TmdbRepository {
             if (candidates.isNotEmpty()) break
         }
 
-        TmdbMatcher.bestMatch(rawName, year, kind, candidates)?.let { return it }
+        val effectiveYear = if (matchedQuery != primaryQuery && withoutYearQuery != null) {
+            year ?: trailingSplit?.year
+        } else {
+            year
+        }
+
+        TmdbMatcher.bestMatch(rawName, effectiveYear, kind, candidates)?.let { return it }
 
         // Banyak judul anime di provider memakai judul Romaji ("Sasaki to Pii-chan") sementara
         // hasil pencarian TMDB mengembalikan judul Inggris/Indonesia ("Sasaki and Peeps").
@@ -328,7 +338,7 @@ object TmdbRepository {
             val altTitles = fetchAlternativeTitles(cand.mediaType, cand.tmdbId)
             if (altTitles.isEmpty()) cand else cand.copy(alternativeTitles = altTitles)
         }
-        return TmdbMatcher.bestMatch(rawName, year, kind, enrichedCandidates)
+        return TmdbMatcher.bestMatch(rawName, effectiveYear, kind, enrichedCandidates)
     }
 
     private fun fetchAlternativeTitles(mediaType: TmdbMediaType, tmdbId: Int): List<String> {

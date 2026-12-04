@@ -236,4 +236,95 @@ class TmdbMatchTest {
             ),
         )
     }
+
+    @Test
+    fun matchesBareTrailingYearDexterTo2006SeriesAndRejectsNewBlood2021() {
+        assertEquals("Dexter", TmdbMatcher.fallbackBaseQuery("Dexter 2006"))
+        assertEquals(listOf("Dexter"), TmdbMatcher.fallbackQueries("Dexter 2006"))
+        assertEquals(
+            HomeTitleNormalizer.TrailingYearSplit("Dexter", 2006),
+            TmdbMatcher.splitTrailingYearQuery("Dexter 2006"),
+        )
+        assertNull(TmdbMatcher.fallbackBaseQuery("1917"))
+        assertNull(TmdbMatcher.splitTrailingYearQuery("1917"))
+
+        val dexter2006 = TmdbCandidate(
+            tmdbId = 1405,
+            mediaType = TmdbMediaType.TV,
+            title = "Dexter",
+            releaseYear = 2006,
+            backdropUrl = "https://image.tmdb.org/t/p/original/dexter.jpg",
+        )
+        val dexterNewBlood = TmdbCandidate(
+            tmdbId = 131927,
+            mediaType = TmdbMediaType.TV,
+            title = "Dexter: New Blood",
+            releaseYear = 2021,
+            backdropUrl = "https://image.tmdb.org/t/p/original/new_blood.jpg",
+        )
+
+        val matched = TmdbMatcher.bestMatch(
+            queryName = "Dexter 2006",
+            queryYear = null,
+            kind = TitleKind.SERIES,
+            candidates = listOf(dexterNewBlood, dexter2006),
+        )
+        assertEquals(1405, matched?.tmdbId)
+
+        val matchedWithExplicitYear = TmdbMatcher.bestMatch(
+            queryName = "Dexter 2006",
+            queryYear = 2006,
+            kind = TitleKind.SERIES,
+            candidates = listOf(dexterNewBlood, dexter2006),
+        )
+        assertEquals(1405, matchedWithExplicitYear?.tmdbId)
+
+        assertNull(
+            TmdbMatcher.bestMatch(
+                queryName = "Dexter 2006",
+                queryYear = null,
+                kind = TitleKind.SERIES,
+                candidates = listOf(dexterNewBlood),
+            ),
+        )
+
+        val joker2019 = TmdbCandidate(
+            tmdbId = 475557,
+            mediaType = TmdbMediaType.MOVIE,
+            title = "Joker",
+            releaseYear = 2019,
+        )
+        val joker2024 = TmdbCandidate(
+            tmdbId = 889737,
+            mediaType = TmdbMediaType.MOVIE,
+            title = "Joker: Folie à Deux",
+            releaseYear = 2024,
+        )
+        assertEquals("Joker", TmdbMatcher.fallbackBaseQuery("Joker 2019"))
+        assertEquals(
+            475557,
+            TmdbMatcher.bestMatch(
+                queryName = "Joker 2019",
+                queryYear = null,
+                kind = TitleKind.MOVIE,
+                candidates = listOf(joker2024, joker2019),
+            )?.tmdbId,
+        )
+
+        val wonderWoman1984 = TmdbCandidate(
+            tmdbId = 464052,
+            mediaType = TmdbMediaType.MOVIE,
+            title = "Wonder Woman 1984",
+            releaseYear = 2020,
+        )
+        assertEquals(
+            464052,
+            TmdbMatcher.bestMatch(
+                queryName = "Wonder Woman 1984",
+                queryYear = null,
+                kind = TitleKind.MOVIE,
+                candidates = listOf(wonderWoman1984),
+            )?.tmdbId,
+        )
+    }
 }
