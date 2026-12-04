@@ -84,6 +84,7 @@ import id.movio.app.player.PlayerRequest
 import id.movio.app.player.PlayerRequestFactory
 import id.movio.app.player.PlayerSession
 import id.movio.app.runtime.RuntimeRecovery
+import id.movio.app.ui.DetailDisplayMerge
 import id.movio.app.ui.components.BookmarkFilledIcon
 import id.movio.app.ui.components.movioTopInsetPadding
 import id.movio.app.ui.components.BookmarkIcon
@@ -114,7 +115,6 @@ import id.movio.domain.EpisodeCoverChain
 import id.movio.domain.EpisodeData
 import id.movio.domain.EpisodeMatcher
 import id.movio.domain.EpisodeNormalizer
-import id.movio.domain.GenreNormalizer
 import id.movio.domain.HistoryRow
 import id.movio.domain.HomeTitleNormalizer
 import id.movio.domain.LibraryFormat
@@ -514,11 +514,11 @@ fun DetailScreen(
             }
 
             val mergedGenres = remember(detail.genres, tmdbData) {
-                GenreNormalizer.normalizeList(detail.genres + tmdbData?.genres.orEmpty(), maxCount = 4)
+                DetailDisplayMerge.mergeGenres(detail.genres, tmdbData?.genres)
             }
             val resolvedScore = detail.score ?: tmdbData?.voteAverage
             val resolvedYear = detail.year ?: tmdbData?.releaseYear
-            val resolvedPlot = detail.plot?.takeIf { it.isNotBlank() } ?: tmdbData?.overview
+            val resolvedPlot = DetailDisplayMerge.resolvePlot(detail.plot, tmdbData?.overview)
             val mergedCast: List<TmdbCastMember> = remember(detail.cast, tmdbData) {
                 tmdbData?.cast?.takeIf { it.isNotEmpty() } ?: detail.cast
             }
