@@ -257,8 +257,9 @@ fun HomePortraitCard(
     var providerImageDimensions by remember(card.titleKey, card.primary.posterUrl, card.tmdbPosterUrl) {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
+    var tmdbPosterFailed by remember(card.titleKey, card.tmdbPosterUrl) { mutableStateOf(false) }
     val posterUrl = choosePortraitPosterUrl(
-        tmdbPosterUrl = card.tmdbPosterUrl,
+        tmdbPosterUrl = card.tmdbPosterUrl.takeUnless { tmdbPosterFailed },
         providerPosterUrl = card.primary.posterUrl,
         providerWidthPx = providerImageDimensions?.first,
         providerHeightPx = providerImageDimensions?.second,
@@ -284,8 +285,13 @@ fun HomePortraitCard(
                 cornerRadius = MovioRadius.Poster,
                 modifier = Modifier.fillMaxSize(),
                 onImageDimensions = { width, height ->
-                    if (card.tmdbPosterUrl.isNullOrBlank()) {
+                    if (card.tmdbPosterUrl.isNullOrBlank() || tmdbPosterFailed) {
                         providerImageDimensions = width to height
+                    }
+                },
+                onLoadFailed = {
+                    if (!card.tmdbPosterUrl.isNullOrBlank() && !tmdbPosterFailed) {
+                        tmdbPosterFailed = true
                     }
                 },
             )
@@ -315,8 +321,9 @@ fun Top10PosterCard(
     var providerImageDimensions by remember(card.titleKey, card.primary.posterUrl, card.tmdbPosterUrl) {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
+    var tmdbPosterFailed by remember(card.titleKey, card.tmdbPosterUrl) { mutableStateOf(false) }
     val posterUrl = choosePortraitPosterUrl(
-        tmdbPosterUrl = card.tmdbPosterUrl,
+        tmdbPosterUrl = card.tmdbPosterUrl.takeUnless { tmdbPosterFailed },
         providerPosterUrl = card.primary.posterUrl,
         providerWidthPx = providerImageDimensions?.first,
         providerHeightPx = providerImageDimensions?.second,
@@ -360,8 +367,13 @@ fun Top10PosterCard(
                     cornerRadius = MovioRadius.Poster,
                     modifier = Modifier.fillMaxSize(),
                     onImageDimensions = { width, height ->
-                        if (card.tmdbPosterUrl.isNullOrBlank()) {
+                        if (card.tmdbPosterUrl.isNullOrBlank() || tmdbPosterFailed) {
                             providerImageDimensions = width to height
+                        }
+                    },
+                    onLoadFailed = {
+                        if (!card.tmdbPosterUrl.isNullOrBlank() && !tmdbPosterFailed) {
+                            tmdbPosterFailed = true
                         }
                     },
                 )

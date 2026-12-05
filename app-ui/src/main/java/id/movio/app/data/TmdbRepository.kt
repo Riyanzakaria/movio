@@ -159,7 +159,8 @@ object TmdbRepository {
             val clean = HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle
             val key = TitleGrouper.keyFor(clean, item.kind, item.year)
             val cached = existing[key]
-            val ttl = if (cached?.hint?.backdropUrl != null) HINT_TTL_MS else NEGATIVE_HINT_TTL_MS
+            val hasPositiveHint = cached?.hint?.backdropUrl != null || cached?.hint?.posterUrl != null
+            val ttl = if (hasPositiveHint) HINT_TTL_MS else NEGATIVE_HINT_TTL_MS
             val fresh = cached != null && cached.tmdbChecked && (now - cached.updatedAtMs) < ttl
             if (!fresh && key !in deduped) {
                 deduped[key] = item

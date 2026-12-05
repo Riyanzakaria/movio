@@ -340,4 +340,68 @@ class HomeAssemblyTest {
             foldedRails.flatMap { it.items }.distinctBy { it.name }.size,
         )
     }
+
+    @Test
+    fun episodeBadgesMergeAcrossKnownAndMissingYearVariants() {
+        val rails = EpisodePageCollapser.collapseRails(
+            listOf(
+                HomeRailData(
+                    "p1",
+                    "Anichin",
+                    "Popular",
+                    listOf(
+                        makeItem("Sailor Moon BD - 15", providerId = "p1", year = 2025),
+                        makeItem("Other Series 1", providerId = "p1"),
+                    ),
+                ),
+                HomeRailData(
+                    "p2",
+                    "Otakudesu",
+                    "Popular",
+                    listOf(
+                        makeItem("Sailor Moon S1 E18", providerId = "p2", year = null),
+                        makeItem("Other Series 2", providerId = "p2"),
+                    ),
+                ),
+            ),
+        )
+        val result = HomeAssembler.assemble(rails, CatalogFilterState())
+        val sailorMoonCards = result.sections.flatMap { it.items }
+            .filter { it.cleanTitle == "Sailor Moon" }
+            .distinctBy { it.titleKey }
+
+        assertEquals(1, sailorMoonCards.size)
+        assertEquals("Ep. 18", sailorMoonCards.single().badge.leftLabel)
+        assertEquals(2, sailorMoonCards.single().sourceCount)
+    }
+
+    @Test
+    fun distinctKnownYearsRemainSeparateSeriesVariants() {
+        val result = HomeAssembler.assemble(
+            listOf(
+                HomeRailData(
+                    "p1",
+                    "Anichin",
+                    "Popular",
+                    listOf(
+                        makeItem("Example Series", providerId = "p1", year = 2025),
+                        makeItem("Another Series", providerId = "p1"),
+                    ),
+                ),
+                HomeRailData(
+                    "p2",
+                    "Otakudesu",
+                    "Popular",
+                    listOf(makeItem("Example Series", providerId = "p2", year = 2026)),
+                ),
+            ),
+            CatalogFilterState(),
+        )
+        val variants = result.sections.flatMap { it.items }
+            .filter { it.cleanTitle == "Example Series" }
+            .distinctBy { it.titleKey }
+
+        assertEquals(2, variants.size)
+        assertEquals(setOf(2025, 2026), variants.mapNotNull { it.primary.year }.toSet())
+    }
 }
