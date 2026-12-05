@@ -123,12 +123,6 @@ object EpisodeMarkerParser {
                 episode = match.groupValues[2].toIntOrNull() ?: return null,
             )
         }
-        taggedTrailingEpisode.find(text)?.let { match ->
-            return EpisodePageSignal(
-                season = null,
-                episode = match.groupValues[1].toIntOrNull() ?: return null,
-            )
-        }
         if (allowStandaloneEpisode) {
             episodeWord.find(text)?.let { match ->
                 return EpisodePageSignal(

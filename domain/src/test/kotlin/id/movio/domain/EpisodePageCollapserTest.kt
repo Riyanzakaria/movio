@@ -92,6 +92,12 @@ class EpisodePageCollapserTest {
     fun singleEpisodePageStaysAsIs() {
         val items = borutoEpisodePages(1)
         assertEquals(items, EpisodePageCollapser.collapse(items))
+        assertEquals(
+            items,
+            EpisodePageCollapser.collapseRails(
+                listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", items)),
+            ).single().items,
+        )
     }
 
     @Test
