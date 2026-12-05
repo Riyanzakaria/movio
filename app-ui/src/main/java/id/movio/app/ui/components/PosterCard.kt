@@ -78,6 +78,20 @@ fun kindLabel(kind: TitleKind): String = when (kind) {
     TitleKind.OTHER -> ""
 }
 
+fun choosePortraitPosterUrl(
+    tmdbPosterUrl: String?,
+    providerPosterUrl: String?,
+    providerWidthPx: Int? = null,
+    providerHeightPx: Int? = null,
+): String? {
+    if (!tmdbPosterUrl.isNullOrBlank()) return tmdbPosterUrl
+    if (providerPosterUrl.isNullOrBlank()) return null
+    if (providerWidthPx != null && providerHeightPx != null && providerWidthPx > providerHeightPx) {
+        return null
+    }
+    return providerPosterUrl
+}
+
 /**
  * Penampil sampul tanpa SubcomposeLayout dan tanpa SharedElement:
  * mencegah poster hitam akibat duplikasi key di LazyRow/LazyColumn, serta
@@ -240,6 +254,15 @@ fun HomePortraitCard(
     widthDp: androidx.compose.ui.unit.Dp = 112.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    var providerImageDimensions by remember(card.titleKey, card.primary.posterUrl, card.tmdbPosterUrl) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    val posterUrl = choosePortraitPosterUrl(
+        tmdbPosterUrl = card.tmdbPosterUrl,
+        providerPosterUrl = card.primary.posterUrl,
+        providerWidthPx = providerImageDimensions?.first,
+        providerHeightPx = providerImageDimensions?.second,
+    )
     Column(
         modifier = modifier
             .width(widthDp)
@@ -254,12 +277,17 @@ fun HomePortraitCard(
         ) {
             PosterImage(
                 title = card.cleanTitle,
-                posterUrl = card.primary.posterUrl,
+                posterUrl = posterUrl,
                 year = card.primary.year,
                 showMachineText = true,
                 forceCrop = true,
                 cornerRadius = MovioRadius.Poster,
                 modifier = Modifier.fillMaxSize(),
+                onImageDimensions = { width, height ->
+                    if (card.tmdbPosterUrl.isNullOrBlank()) {
+                        providerImageDimensions = width to height
+                    }
+                },
             )
             PosterCoverBadges(badge = card.badge)
         }
@@ -284,6 +312,15 @@ fun Top10PosterCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val strokePx = with(LocalDensity.current) { 2.4.dp.toPx() }
+    var providerImageDimensions by remember(card.titleKey, card.primary.posterUrl, card.tmdbPosterUrl) {
+        mutableStateOf<Pair<Int, Int>?>(null)
+    }
+    val posterUrl = choosePortraitPosterUrl(
+        tmdbPosterUrl = card.tmdbPosterUrl,
+        providerPosterUrl = card.primary.posterUrl,
+        providerWidthPx = providerImageDimensions?.first,
+        providerHeightPx = providerImageDimensions?.second,
+    )
     Column(
         modifier = modifier
             .movioPressScale(interaction)
@@ -316,12 +353,17 @@ fun Top10PosterCard(
             ) {
                 PosterImage(
                     title = card.cleanTitle,
-                    posterUrl = card.primary.posterUrl,
+                    posterUrl = posterUrl,
                     year = card.primary.year,
                     showMachineText = true,
                     forceCrop = true,
                     cornerRadius = MovioRadius.Poster,
                     modifier = Modifier.fillMaxSize(),
+                    onImageDimensions = { width, height ->
+                        if (card.tmdbPosterUrl.isNullOrBlank()) {
+                            providerImageDimensions = width to height
+                        }
+                    },
                 )
                 PosterCoverBadges(badge = card.badge)
             }

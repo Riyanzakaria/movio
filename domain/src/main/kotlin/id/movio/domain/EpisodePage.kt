@@ -14,17 +14,6 @@ data class EpisodePageSignal(
  */
 object EpisodePageDetector {
 
-    private val seasonEpisodeRegex = Regex(
-        """(?<![a-z0-9])season[-_ ]?(\d{1,2})[-_ ]episode[-_ ]?(\d{1,4})(?!\d)""",
-    )
-    private val singleEpisodeRegex = Regex(
-        """(?<![a-z0-9])episode[-_ ]?(\d{1,4})(?!\d)""",
-    )
-    private val compactRegex = Regex(
-        """(?<![a-z0-9])s(\d{1,2})e(\d{1,4})(?![a-z0-9])""",
-    )
-    private val nameSeasonRegex = Regex("""(?i)\bseason\s*(\d{1,2})\b""")
-
     fun fromUrl(url: String): EpisodePageSignal? {
         val lower = url.trim().lowercase()
         if (lower.isEmpty()) return null
@@ -33,37 +22,17 @@ object EpisodePageDetector {
         val epsIndex = lower.indexOf("/eps/")
         if (epsIndex >= 0) {
             val afterEps = lower.substring(epsIndex + "/eps/".length)
-            matchSeasonEpisode(afterEps)?.let { return it }
-            singleEpisodeRegex.find(afterEps)?.let { match ->
-                val ep = match.groupValues[1].toIntOrNull() ?: return null
-                return EpisodePageSignal(season = null, episode = ep)
-            }
+            EpisodeMarkerParser.signalFromUrl(afterEps, allowStandaloneEpisode = true)?.let { return it }
         }
 
-        matchSeasonEpisode(lower)?.let { return it }
-
-        compactRegex.find(lower)?.let { match ->
-            val season = match.groupValues[1].toIntOrNull() ?: return null
-            val episode = match.groupValues[2].toIntOrNull() ?: return null
-            return EpisodePageSignal(season = season, episode = episode)
-        }
-
-        return null
+        return EpisodeMarkerParser.signalFromUrl(lower)
     }
 
     fun fromSearchItem(item: SourceTitle): EpisodePageSignal? {
         fromUrl(item.url)?.let { return it }
-        val badge = HomeTitleNormalizer.parse(item.name, item.providerLang).episodeBadge ?: return null
-        val episode = badge.removePrefix("Ep.").trim().toIntOrNull() ?: return null
-        val season = nameSeasonRegex.find(item.name)?.groupValues?.get(1)?.toIntOrNull()
-        return EpisodePageSignal(season = season, episode = episode)
-    }
-
-    private fun matchSeasonEpisode(text: String): EpisodePageSignal? {
-        val match = seasonEpisodeRegex.find(text) ?: return null
-        val season = match.groupValues[1].toIntOrNull() ?: return null
-        val episode = match.groupValues[2].toIntOrNull() ?: return null
-        return EpisodePageSignal(season = season, episode = episode)
+        val parsed = EpisodeMarkerParser.parse(item.name)
+        val episode = parsed.episodeNumber ?: return null
+        return EpisodePageSignal(season = parsed.seasonNumber, episode = episode)
     }
 }
 

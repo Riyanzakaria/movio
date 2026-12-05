@@ -95,6 +95,28 @@ class EpisodePageCollapserTest {
     }
 
     @Test
+    fun weakTrailingNumbersAreOnlyConfirmedByHomeRails() {
+        val items = listOf(
+            title("Gundam Build Divers Re:RISE - 18"),
+            title("Gundam Build Divers Re:RISE - 19"),
+        )
+        assertEquals(items, EpisodePageCollapser.collapse(items))
+
+        val folded = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", items)),
+        ).flatMap { it.items }
+        assertEquals(1, folded.size)
+        assertEquals(
+            "Gundam Build Divers Re:RISE",
+            HomeTitleNormalizer.parse(folded.single().name).cleanTitle,
+        )
+        assertEquals(
+            "Ep. 19",
+            HomeTitleNormalizer.parse(folded.single().name).episodeBadge,
+        )
+    }
+
+    @Test
     fun episodePagesFromDifferentProvidersDoNotMerge() {
         val items = borutoEpisodePages(3) + listOf(
             title("Boruto Episode 10", providerId = "lain"),

@@ -39,6 +39,7 @@ data class HomeCardItem(
     val mergedGenres: List<String>,
     val badge: HomeBadge,
     val backdropUrl: String? = null,
+    val tmdbPosterUrl: String? = null,
     val voteAverage: Double? = null,
     val isDonghua: Boolean = false,
 )
@@ -77,20 +78,11 @@ data class HomeAssemblyResult(
  */
 object HomeTitleNormalizer {
 
-    private val trailingEpisodeRegex = Regex(
-        """(?i)\s*(?:[-—–:|/]\s*)?(?:\bepisode\b|\bep\.?)\s*(\d{1,4})(?:\s*(?:[-–~&,/]|sd|s\.d\.?)\s*\d{1,4})*(?:\s*(?:sub(?:title)?\s*indo(?:nesia)?|dub(?:bing)?\s*indo(?:nesia)?|indonesia|indo|tamat|end|ova|batch|raw))*\s*$""",
-    )
-    private val inlineEpisodeRegex = Regex(
-        """(?i)\b(?:episode|ep\.?)\s*(\d{1,4})\b""",
-    )
     private val subMarker = Regex(
         """(?i)\b(sub\s*indo|subtitle\s*indonesia|subtitles\s*indonesia|sub\s*indonesia|indo\s*sub)\b""",
     )
     private val dubMarker = Regex(
         """(?i)\b(dub\s*indo|dubbing\s*indonesia|dub\s*indonesia|dubbed|sulih\s*suara)\b""",
-    )
-    private val bracketReleaseTag = Regex(
-        """(?i)\[(?:batch|tamat|end|ova|ona|raw|sub\s*indo|dub\s*indo|indonesia|bd|uncensored)]""",
     )
     private val trailingYearParenRegex = Regex(
         """\s*[\[(]\s*(?:19|20)\d{2}\s*[])]\s*$""",
@@ -98,11 +90,7 @@ object HomeTitleNormalizer {
     private val trailingBareYearRegex = Regex(
         """\s+((?:19|20)\d{2})\s*$""",
     )
-    private val trailingSeasonRegex = Regex(
-        """(?i)\s*(?:[-—–:|/]\s*)?(?:\b(?:season|musim)\s*\d{1,2}\b|\bS0?\d{1,2}\b)\s*$""",
-    )
     private val missingSpaceAfterApostropheS = Regex("""(?<='s)(?=[A-Z])""")
-    private val trailingEpisodeLangRegex = Regex("""(?i)\bindonesia\b""")
     private val multiSpace = Regex("\\s+")
 
     data class ParsedCardText(
@@ -126,12 +114,10 @@ object HomeTitleNormalizer {
         if (clean.isBlank()) return null
         val trimmedRaw = raw.trim()
         val rawClean = TitleNameCleaner.clean(
-            trimmedRaw.replace(bracketReleaseTag, " ")
+            EpisodeMarkerParser.parse(trimmedRaw).cleanedTitle
                 .replace(dubMarker, " ")
                 .replace(subMarker, " ")
                 .replace(multiSpace, " ")
-                .trim()
-                .replace(trailingEpisodeRegex, "")
                 .trim(),
         ).name
         if (trailingYearParenRegex.containsMatchIn(rawClean)) return null
@@ -160,32 +146,26 @@ object HomeTitleNormalizer {
         // judul; tanpa dibuang di sini ia bocor ke semua permukaan yang
         // menampilkan judul sesi dan riwayat.
         val trimmed = raw.trim().trimStart('#').trim().replace(missingSpaceAfterApostropheS, " ")
-        val trailingEpMatch = trailingEpisodeRegex.find(trimmed)
+        val markers = EpisodeMarkerParser.parse(trimmed)
         val hasDub = dubMarker.containsMatchIn(trimmed) || dubMarker.containsMatchIn(sectionHint)
         val hasSub = !hasDub && (
             subMarker.containsMatchIn(trimmed) ||
-                (trailingEpMatch != null && trailingEpisodeLangRegex.containsMatchIn(trailingEpMatch.value)) ||
-                (providerLang.equals("id", ignoreCase = true) && inlineEpisodeRegex.containsMatchIn(trimmed))
-            )
+                (markers.markerText?.contains("indonesia", ignoreCase = true) == true) ||
+                (providerLang.equals("id", ignoreCase = true) && markers.episodeNumber != null)
+        )
 
-        val epNumber = trailingEpMatch?.groupValues?.getOrNull(1)
-            ?: inlineEpisodeRegex.find(trimmed)?.groupValues?.getOrNull(1)
-
-        val withoutMarkers = trimmed
-            .replace(bracketReleaseTag, " ")
+        val withoutMarkers = markers.cleanedTitle
             .replace(dubMarker, " ")
             .replace(subMarker, " ")
             .replace(multiSpace, " ")
             .trim()
-        val withoutTrailingEp = withoutMarkers.replace(trailingEpisodeRegex, "").trim()
-        var candidate = TitleNameCleaner.clean(withoutTrailingEp).name
+        var candidate = TitleNameCleaner.clean(withoutMarkers).name
         // Buang tahun dalam kurung & embel-embel Season N tanpa subjudul dari kartu tampilan.
         var previous: String
         do {
             previous = candidate
             candidate = candidate
                 .replace(trailingYearParenRegex, "")
-                .replace(trailingSeasonRegex, "")
                 .replace(multiSpace, " ")
                 .trim('-', '—', '–', ':', '|', '/', ' ')
             candidate = TitleNameCleaner.clean(candidate).name
@@ -199,7 +179,7 @@ object HomeTitleNormalizer {
 
         return ParsedCardText(
             cleanTitle = cleaned,
-            episodeBadge = epNumber?.let { "Ep. $it" },
+            episodeBadge = markers.episodeNumber?.let { "Ep. $it" },
             isSub = hasSub,
             isDub = hasDub,
         )
@@ -326,6 +306,7 @@ object HomeAssembler {
         hasPreviousSnapshot: Boolean = false,
         firstSeenKeys: Set<String> = emptySet(),
         tmdbBackdropsByTitleKey: Map<String, String> = emptyMap(),
+        tmdbPostersByTitleKey: Map<String, String> = emptyMap(),
         tmdbGenresByTitleKey: Map<String, List<String>> = emptyMap(),
         tmdbVoteByTitleKey: Map<String, Double> = emptyMap(),
         heroLimit: Int = 3,
@@ -347,6 +328,7 @@ object HomeAssembler {
         val allEntries = collectCardEntries(
             rails = baseRails,
             tmdbBackdropsByTitleKey = tmdbBackdropsByTitleKey,
+            tmdbPostersByTitleKey = tmdbPostersByTitleKey,
             tmdbGenresByTitleKey = tmdbGenresByTitleKey,
             tmdbVoteByTitleKey = tmdbVoteByTitleKey,
         )
@@ -625,6 +607,7 @@ object HomeAssembler {
     private fun collectCardEntries(
         rails: List<HomeRailData>,
         tmdbBackdropsByTitleKey: Map<String, String>,
+        tmdbPostersByTitleKey: Map<String, String>,
         tmdbGenresByTitleKey: Map<String, List<String>>,
         tmdbVoteByTitleKey: Map<String, Double>,
     ): CollectedEntries {
@@ -702,7 +685,7 @@ object HomeAssembler {
                     else -> prevBadge?.rightIsWhiteSub ?: false
                 }
                 badgeByKey[key] = HomeBadge(
-                    leftLabel = prevBadge?.leftLabel ?: parsed.episodeBadge,
+                    leftLabel = highestEpisodeBadge(prevBadge?.leftLabel, parsed.episodeBadge),
                     rightLabel = rightLabel,
                     rightIsWhiteSub = rightIsWhite,
                 )
@@ -721,11 +704,23 @@ object HomeAssembler {
                 mergedGenres = mergedGenres,
                 badge = badgeByKey[key] ?: HomeBadge(),
                 backdropUrl = tmdbBackdropsByTitleKey[key] ?: tmdbBackdropsByTitleKey[sKey],
+                tmdbPosterUrl = tmdbPostersByTitleKey[key] ?: tmdbPostersByTitleKey[sKey],
                 voteAverage = tmdbVoteByTitleKey[key] ?: tmdbVoteByTitleKey[sKey],
                 isDonghua = donghuaFlags[key] == true,
             )
         }
         return out
+    }
+
+    private fun highestEpisodeBadge(first: String?, second: String?): String? {
+        val firstNumber = first?.removePrefix("Ep.")?.trim()?.toIntOrNull()
+        val secondNumber = second?.removePrefix("Ep.")?.trim()?.toIntOrNull()
+        return when {
+            firstNumber == null -> second
+            secondNumber == null -> first
+            secondNumber > firstNumber -> second
+            else -> first
+        }
     }
 
     private fun isBetterPrimary(candidate: SourceTitle, current: SourceTitle): Boolean {
