@@ -1,92 +1,143 @@
 package id.movio.domain
 
 /**
- * Melipat halaman episode di hasil pencarian menjadi satu kartu seri.
- *
- * Tidak semua provider menjawab pencarian dengan kartu seri: Samehadaku
- * mengembalikan halaman episode satu per satu (20 kartu "Boruto Episode
- * 274" sampai "Boruto Episode 293" untuk satu kata kunci), sementara
- * Otakudesu mengembalikan kartu serinya. Menyajikan keduanya apa adanya
- * membuat kisi hasil pencarian kebanjiran kartu episode dari satu seri
- * yang sama — pengguna mencari seri, bukan daftar episode lepas.
- *
- * Lipatannya konservatif. Sebuah hasil hanya diakui halaman episode
- * bila jenisnya memang ber-episode dan namanya membawa penanda
- * "Episode <angka>" dengan nama seri yang tidak kosong di depannya.
- * Halaman episode hanya dilipat bila terbukti satu seri: provider sama,
- * jenis sama, dan nama seri bersihnya persis sama. Bila provider juga
- * mengembalikan kartu seri aslinya, kartu itulah wakilnya dan halaman
- * episode tidak tampil sendiri. Bila tidak ada kartu seri, wakilnya
- * adalah halaman episode pertama dengan nama diganti nama serinya —
- * membuka URL-nya memanggil load() seri itu juga di provider yang
- * mengembalikan halaman episode. Satu halaman episode yang sendirian
- * tanpa kartu seri dibiarkan apa adanya: belum terbukti ada seri yang
- * bisa diwakilinya.
+ * Folds confirmed episode pages into one series entry per provider and kind.
+ * Lone episodes and weakly marked titles stay untouched; weak candidates
+ * fold only when distinct variants share the same provider, kind, and prefix.
  */
 object EpisodePageCollapser {
 
-    private val episodeWord = Regex("(?i)\\bepisode\\s*(\\d+)\\b")
-
-    // Jenis yang memang ber-episode. Film dan jenis lain tidak dilipat:
-    // "Episode" di judul film adalah bagian judul, bukan halaman episode.
     private val episodicKinds = setOf(
         TitleKind.SERIES, TitleKind.ANIME, TitleKind.ASIAN_DRAMA, TitleKind.CARTOON,
     )
 
-    /**
-     * Nama seri bersih dari satu hasil pencarian, atau null bila hasil
-     * itu bukan halaman episode. Nama diambil dari bagian di depan
-     * penanda episode, dibersihkan lewat pembersih nama yang sama
-     * dengan yang menggambar judul.
-     */
+    private data class Candidate(
+        val index: Int,
+        val item: SourceTitle,
+        val seriesName: String,
+        val episodeNumber: Int?,
+        val weakNumber: Int?,
+        val weakPartNumber: Int?,
+    )
+
+    private data class Entry(
+        val railIndex: Int,
+        val item: SourceTitle,
+    )
+
     fun seriesNameOf(item: SourceTitle): String? {
         if (item.kind !in episodicKinds) return null
-        val match = episodeWord.find(item.name) ?: return null
-        if (match.range.first == 0) return null
-        val prefix = TitleNameCleaner.clean(item.name.substring(0, match.range.first)).name
-        return prefix.ifBlank { null }
+        val parsed = EpisodeMarkerParser.parse(item.name)
+        if (parsed.episodeNumber == null) return null
+        val prefix = parsed.seriesPrefix ?: return null
+        return HomeTitleNormalizer.parse(prefix, item.providerLang).cleanTitle.ifBlank { null }
     }
 
     fun collapse(items: List<SourceTitle>): List<SourceTitle> {
-        val groups = LinkedHashMap<String, MutableList<Int>>()
-        val seriesByIndex = HashMap<Int, String>()
-        items.forEachIndexed { index, item ->
-            val series = seriesNameOf(item) ?: return@forEachIndexed
-            seriesByIndex[index] = series
-            val key = "${item.providerId}|${item.kind.name}|${TitleGrouper.normalizeTitle(series)}"
-            groups.getOrPut(key) { mutableListOf() } += index
+        return collapseEntries(
+            items.map { Entry(railIndex = 0, item = it) },
+            confirmWeakTrailingNumbers = false,
+            preserveHighestBadge = false,
+        ).map { it.item }
+    }
+
+    fun collapseRails(rails: List<HomeRailData>): List<HomeRailData> {
+        val entries = rails.flatMapIndexed { railIndex, rail ->
+            rail.items.map { Entry(railIndex, it) }
         }
-        if (groups.isEmpty()) return items
+        val collapsed = collapseEntries(
+            entries,
+            confirmWeakTrailingNumbers = true,
+            preserveHighestBadge = true,
+        )
+        val itemsByRail = collapsed.groupBy { it.railIndex }.mapValues { (_, entriesForRail) ->
+            entriesForRail.map { it.item }
+        }
+        return rails.mapIndexed { index, rail ->
+            rail.copy(items = itemsByRail[index].orEmpty())
+        }.filter { it.items.isNotEmpty() }
+    }
+
+    private fun collapseEntries(
+        entries: List<Entry>,
+        confirmWeakTrailingNumbers: Boolean,
+        preserveHighestBadge: Boolean,
+    ): List<Entry> {
+        val groups = LinkedHashMap<String, MutableList<Candidate>>()
+        entries.forEachIndexed { index, entry ->
+            val item = entry.item
+            if (item.kind !in episodicKinds) return@forEachIndexed
+            val markers = EpisodeMarkerParser.parse(item.name)
+            val strongEpisode = markers.episodeNumber
+            val weakCandidate = if (strongEpisode == null) {
+                EpisodeMarkerParser.weakSeriesNameOf(item.name)
+            } else {
+                null
+            }
+            if (strongEpisode == null && (!confirmWeakTrailingNumbers || weakCandidate == null)) {
+                return@forEachIndexed
+            }
+            val seriesName = when {
+                strongEpisode != null -> {
+                    val prefix = markers.seriesPrefix ?: return@forEachIndexed
+                    HomeTitleNormalizer.parse(prefix, item.providerLang).cleanTitle
+                }
+                weakCandidate != null -> TitleNameCleaner.clean(weakCandidate.seriesName).name
+                else -> return@forEachIndexed
+            }.ifBlank { return@forEachIndexed }
+            val candidate = Candidate(
+                index,
+                item,
+                seriesName,
+                strongEpisode,
+                weakCandidate?.number?.takeUnless { weakCandidate.isPart },
+                weakCandidate?.number?.takeIf { weakCandidate.isPart },
+            )
+            val key = "${item.providerId}|${item.kind.name}|${TitleGrouper.normalizeTitle(seriesName)}"
+            groups.getOrPut(key) { mutableListOf() } += candidate
+        }
+        if (groups.isEmpty()) return entries
 
         val dropped = HashSet<Int>()
         val replaced = HashMap<Int, SourceTitle>()
-        for ((_, indices) in groups) {
-            val first = items[indices.first()]
-            val series = seriesByIndex.getValue(indices.first())
-            val normalized = TitleGrouper.normalizeTitle(series)
-            // Kartu seri asli dari provider yang sama menang sebagai
-            // wakil; halaman episodenya dilipat ke kartu itu.
-            val hasSeriesCard = items.indices.any { i ->
-                i !in indices && items[i].providerId == first.providerId &&
-                    items[i].kind == first.kind &&
-                    TitleGrouper.normalizeTitle(items[i].name) == normalized
+        for (members in groups.values) {
+            val weakVariants = members.mapNotNull { it.weakNumber ?: it.weakPartNumber }.distinct()
+            val confirmed = members.size >= 2 &&
+                (members.any { it.episodeNumber != null } || weakVariants.size >= 2)
+            if (!confirmed) continue
+
+            val first = members.first()
+            val normalizedSeries = TitleGrouper.normalizeTitle(first.seriesName)
+            val memberIndices = members.mapTo(HashSet()) { it.index }
+            val realSeries = entries.withIndex().firstOrNull { (index, entry) ->
+                val item = entry.item
+                index !in memberIndices &&
+                    item.providerId == first.item.providerId &&
+                    item.kind == first.item.kind &&
+                    TitleGrouper.normalizeTitle(
+                        HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle,
+                    ) == normalizedSeries
             }
-            when {
-                hasSeriesCard -> dropped += indices
-                indices.size >= 2 -> {
-                    val year = indices.firstNotNullOfOrNull { items[it].year } ?: first.year
-                    replaced[indices.first()] = first.copy(name = series, year = year)
-                    dropped += indices.drop(1)
-                }
-                // Satu halaman episode sendirian: tampil apa adanya.
-            }
+            val highestEpisode = members.mapNotNull { it.episodeNumber ?: it.weakNumber }.maxOrNull()
+            val representative = realSeries?.value?.item ?: first.item
+            val representativeIndex = realSeries?.index ?: first.index
+            replaced[representativeIndex] = representative.copy(
+                name = if (preserveHighestBadge && highestEpisode != null) {
+                    "${first.seriesName} Episode $highestEpisode"
+                } else if (realSeries == null) {
+                    first.seriesName
+                } else {
+                    representative.name
+                },
+            )
+            members.forEach { if (it.index != representativeIndex) dropped += it.index }
         }
-        if (dropped.isEmpty() && replaced.isEmpty()) return items
-        return items.mapIndexedNotNull { index, item ->
+        if (dropped.isEmpty() && replaced.isEmpty()) return entries
+        return entries.mapIndexedNotNull { index, entry ->
             when {
                 index in dropped -> null
-                replaced.containsKey(index) -> replaced.getValue(index)
-                else -> item
+                index in replaced -> entry.copy(item = replaced.getValue(index))
+                else -> entry
             }
         }
     }

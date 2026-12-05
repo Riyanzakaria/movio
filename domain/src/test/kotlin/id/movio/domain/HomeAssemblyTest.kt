@@ -250,12 +250,122 @@ class HomeAssemblyTest {
             rails = listOf(HomeRailData("p1", "Otakudesu", "Populer", listOf(item))),
             filter = CatalogFilterState(),
             tmdbBackdropsByTitleKey = mapOf(seriesKey to "https://image.tmdb.org/t/p/original/sasaki.jpg"),
+            tmdbPostersByTitleKey = mapOf(seriesKey to "https://image.tmdb.org/t/p/w500/sasaki.jpg"),
             tmdbGenresByTitleKey = mapOf(seriesKey to listOf("Fantasi", "Komedi")),
         )
         assertEquals(1, result.heroSlides.size)
         val slide = result.heroSlides.first()
         assertTrue(slide.isTmdbBackdrop)
         assertEquals("https://image.tmdb.org/t/p/original/sasaki.jpg", slide.card.backdropUrl)
+        assertEquals("https://image.tmdb.org/t/p/w500/sasaki.jpg", slide.card.tmdbPosterUrl)
         assertTrue(slide.card.mergedGenres.contains("Fantasi"))
     }
+
+    @Test
+    fun episodeDialectsFoldAcrossRailsAndKeepControlsAndSeriesCard() {
+        val main = listOf(
+            makeItem("Gundam Build Divers Re:RISE Episode 26"),
+            makeItem("Gundam Build Divers Re:RISE Episode 27"),
+            makeItem("Sailor Moon BD - 15"),
+            makeItem("Sailor Moon BD - 18"),
+            makeItem("House Of Guinness S1 E7"),
+            makeItem("House Of Guinness S1 E6"),
+            makeItem("House Of Guinness S1 E5"),
+            makeItem("Apollo 13"),
+            makeItem("Studio 666"),
+        )
+        val seriesCard = makeItem("Series Card")
+        val episodePosts = listOf(
+            makeItem("Series Card Episode 11"),
+            makeItem("Series Card Episode 9"),
+        )
+        val rails = EpisodePageCollapser.collapseRails(
+            listOf(
+                HomeRailData("p1", "Anichin", "Popular", main + seriesCard),
+                HomeRailData("p1", "Anichin", "Update Episode", episodePosts),
+            ),
+        )
+        val result = HomeAssembler.assemble(rails, CatalogFilterState())
+        val cards = result.sections.flatMap { it.items }.distinctBy { it.titleKey }
+
+        assertEquals(1, cards.count { it.cleanTitle == "Gundam Build Divers Re:RISE" })
+        assertEquals(1, cards.count { it.cleanTitle == "Sailor Moon" && it.badge.leftLabel == "Ep. 18" })
+        assertEquals(1, cards.count { it.cleanTitle == "House Of Guinness" && it.badge.leftLabel == "Ep. 7" })
+        assertEquals(1, cards.count { it.cleanTitle == "Series Card" && it.badge.leftLabel == "Ep. 11" })
+        assertEquals("https://ex.test/p1/Series Card", cards.single { it.cleanTitle == "Series Card" }.primary.url)
+        assertEquals(1, cards.count { it.cleanTitle == "Apollo 13" })
+        assertEquals(1, cards.count { it.cleanTitle == "Studio 666" })
+
+        for (section in result.sections) {
+            assertEquals(
+                "Duplicate series in ${section.title}",
+                section.items.size,
+                section.items.distinctBy { it.seriesKey }.size,
+            )
+        }
+        for (card in cards) {
+            val markers = EpisodeMarkerParser.parse(card.cleanTitle)
+            assertEquals(card.cleanTitle, markers.cleanedTitle)
+            assertEquals(null, markers.episodeNumber)
+            assertEquals(null, markers.weakTrailingNumber)
+        }
+    }
+
+    @Test
+    fun top10RanksFoldedEpisodeFloodAsOneSeriesWithHighestBadge() {
+        val flood = listOf(
+            makeItem("Flooded Series Episode 8"),
+            makeItem("Flooded Series Episode 9"),
+            makeItem("Flooded Series S1 E10"),
+            makeItem("Flooded Series S1 E11"),
+            makeItem("Flooded Series BD - 12"),
+            makeItem("Flooded Series - 13"),
+            makeItem("Flooded Series - 14"),
+        )
+        val unique = (1..10).map { makeItem("Unique Series $it") }
+        val foldedRails = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("p1", "Anichin", "Popular Today", flood + unique)),
+        )
+        val result = HomeAssembler.assemble(foldedRails, CatalogFilterState())
+        val top10 = result.sections.singleOrNull { it.isTop10 }
+
+        assertEquals(10, top10?.items?.size)
+        assertEquals(1, top10?.items?.count { it.cleanTitle == "Flooded Series" })
+        assertEquals(
+            "Ep. 14",
+            top10?.items?.single { it.cleanTitle == "Flooded Series" }?.badge?.leftLabel,
+        )
+        assertEquals(
+            foldedRails.flatMap { it.items }.size,
+            foldedRails.flatMap { it.items }.distinctBy { it.name }.size,
+        )
+    }
+
+    @Test
+    fun partDialectsAndFilmControlsSurviveTheHomeAssemblyPath() {
+        val sourceItems = listOf(
+            makeItem("Split Series EP18_part1"),
+            makeItem("Split Series EP18_part2"),
+            makeItem("Grouped Parts Series Part 1"),
+            makeItem("Grouped Parts Series Part 2"),
+            makeItem("Lone Part Series Part 1"),
+            makeItem("The Godfather Part II", typeRaw = "Movie"),
+            makeItem("Harry Potter and the Deathly Hallows: Part 1", typeRaw = "Movie"),
+            makeItem("Dune: Part Two", typeRaw = "Movie"),
+            makeItem("Extra Series"),
+        )
+        val rails = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("p1", "Anichin", "Popular", sourceItems)),
+        )
+        val result = HomeAssembler.assemble(rails, CatalogFilterState())
+        val cards = result.sections.flatMap { it.items }.distinctBy { it.titleKey }
+
+        assertEquals(1, cards.count { it.cleanTitle == "Split Series" && it.badge.leftLabel == "Ep. 18" })
+        assertEquals(1, cards.count { it.cleanTitle == "Grouped Parts Series" && it.badge.leftLabel == null })
+        assertEquals(1, cards.count { it.cleanTitle == "Lone Part Series Part 1" })
+        assertEquals(1, cards.count { it.cleanTitle == "The Godfather Part II" })
+        assertEquals(1, cards.count { it.cleanTitle == "Harry Potter and the Deathly Hallows: Part 1" })
+        assertEquals(1, cards.count { it.cleanTitle == "Dune: Part Two" })
+    }
+
 }

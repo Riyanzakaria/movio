@@ -124,7 +124,8 @@ class CatalogRepository(
             }.awaitAll().forEach { rails += it }
         }
         lastHomeItems = rails.flatMap { it.items }
-        HomeOutcome(rails, failures, noProviders = false)
+        val collapsedRails = EpisodePageCollapser.collapseRails(rails)
+        HomeOutcome(collapsedRails, failures, noProviders = false)
     }
 
     suspend fun searchAll(query: String): SearchOutcome =

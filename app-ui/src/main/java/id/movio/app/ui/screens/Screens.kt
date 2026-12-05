@@ -270,6 +270,9 @@ fun BerandaScreen(
             val backdropMap = remember(tmdbHints) {
                 tmdbHints.mapNotNull { (k, v) -> v.backdropUrl?.let { k to it } }.toMap()
             }
+            val posterMap = remember(tmdbHints) {
+                tmdbHints.mapNotNull { (k, v) -> v.posterUrl?.let { k to it } }.toMap()
+            }
             val genreMap = remember(tmdbHints) {
                 tmdbHints.mapValues { it.value.genres }
             }
@@ -284,6 +287,7 @@ fun BerandaScreen(
                 activeGenre,
                 snapshotDiff,
                 backdropMap,
+                posterMap,
                 genreMap,
                 voteMap,
             ) {
@@ -295,6 +299,7 @@ fun BerandaScreen(
                     hasPreviousSnapshot = snapshotDiff.hasPreviousSnapshot,
                     firstSeenKeys = snapshotDiff.firstSeenKeys,
                     tmdbBackdropsByTitleKey = backdropMap,
+                    tmdbPostersByTitleKey = posterMap,
                     tmdbGenresByTitleKey = genreMap,
                     tmdbVoteByTitleKey = voteMap,
                     heroLimit = 3,

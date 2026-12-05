@@ -177,6 +177,15 @@ class EpisodePageTest {
             EpisodePageDetector.fromSearchItem(nameOnlyItem),
         )
         assertEquals(TitleKind.SERIES, EpisodePageNormalizer.normalizeSearchItem(nameOnlyItem).kind)
+
+        val compactNameItem = searchItem(
+            name = "House Of Guinness s1 e7",
+            url = "https://example.test/house-of-guinness",
+        )
+        assertEquals(
+            EpisodePageSignal(season = 1, episode = 7),
+            EpisodePageDetector.fromSearchItem(compactNameItem),
+        )
     }
 
     @Test

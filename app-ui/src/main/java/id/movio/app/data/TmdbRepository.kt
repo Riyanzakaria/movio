@@ -34,6 +34,7 @@ data class CatalogTmdbHint(
     val genres: List<String> = emptyList(),
     val backdropUrl: String? = null,
     val voteAverage: Double? = null,
+    val posterUrl: String? = null,
 )
 
 /**
@@ -98,6 +99,7 @@ object TmdbRepository {
                     genres = mergedGenres,
                     backdropUrl = prevHint?.backdropUrl,
                     voteAverage = prevHint?.voteAverage,
+                    posterUrl = prevHint?.posterUrl,
                 ),
             )
             writeHintsLocked(context, map)
@@ -127,6 +129,7 @@ object TmdbRepository {
                         genres = (enrichment.genres + prev?.genres.orEmpty()).distinct(),
                         backdropUrl = enrichment.backdropUrl ?: prev?.backdropUrl,
                         voteAverage = enrichment.voteAverage ?: prev?.voteAverage,
+                        posterUrl = enrichment.posterUrl ?: prev?.posterUrl,
                     ),
                 )
             }
@@ -156,7 +159,8 @@ object TmdbRepository {
             val clean = HomeTitleNormalizer.parse(item.name, item.providerLang).cleanTitle
             val key = TitleGrouper.keyFor(clean, item.kind, item.year)
             val cached = existing[key]
-            val ttl = if (cached?.hint?.backdropUrl != null) HINT_TTL_MS else NEGATIVE_HINT_TTL_MS
+            val hasPositiveHint = cached?.hint?.backdropUrl != null || cached?.hint?.posterUrl != null
+            val ttl = if (hasPositiveHint) HINT_TTL_MS else NEGATIVE_HINT_TTL_MS
             val fresh = cached != null && cached.tmdbChecked && (now - cached.updatedAtMs) < ttl
             if (!fresh && key !in deduped) {
                 deduped[key] = item
@@ -193,6 +197,7 @@ object TmdbRepository {
                                 genres = (candidate.genres + prev?.genres.orEmpty()).distinct(),
                                 backdropUrl = candidate.backdropUrl ?: prev?.backdropUrl,
                                 voteAverage = candidate.voteAverage ?: prev?.voteAverage,
+                                posterUrl = candidate.posterUrl ?: prev?.posterUrl,
                             ),
                         )
                     }
@@ -610,6 +615,7 @@ object TmdbRepository {
                     }
                 }
                 val backdrop = obj.optString("backdrop").takeIf { it.isNotBlank() }
+                val poster = obj.optString("poster").takeIf { it.isNotBlank() && it != "null" }
                 val checked = if (obj.has("tmdb")) obj.optBoolean("tmdb", false) else backdrop != null
                 out[k] = StoredHint(
                     updatedAtMs = obj.optLong("ts", 0L),
@@ -618,6 +624,7 @@ object TmdbRepository {
                         genres = genres,
                         backdropUrl = backdrop,
                         voteAverage = obj.optDouble("vote", 0.0).takeIf { it > 0.0 },
+                        posterUrl = poster,
                     ),
                 )
             }
@@ -639,6 +646,7 @@ object TmdbRepository {
                         .put("tmdb", v.tmdbChecked)
                         .put("genres", JSONArray().apply { v.hint.genres.forEach { put(it) } })
                         .put("backdrop", v.hint.backdropUrl ?: JSONObject.NULL)
+                        .put("poster", v.hint.posterUrl ?: JSONObject.NULL)
                         .put("vote", v.hint.voteAverage ?: JSONObject.NULL),
                 )
             }
