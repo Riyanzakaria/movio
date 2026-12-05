@@ -182,16 +182,6 @@ fun BerandaScreen(
                     filter = filter,
                     chipSelection = selectedChip,
                     activeGenre = activeGenre,
-                    tmdbBackdropsByTitleKey = cachedHints.mapNotNull { (k, v) ->
-                        v.backdropUrl?.let { k to it }
-                    }.toMap(),
-                    tmdbPostersByTitleKey = cachedHints.mapNotNull { (k, v) ->
-                        v.posterUrl?.let { k to it }
-                    }.toMap(),
-                    tmdbGenresByTitleKey = cachedHints.mapValues { it.value.genres },
-                    tmdbVoteByTitleKey = cachedHints.mapNotNull { (k, v) ->
-                        v.voteAverage?.let { k to it }
-                    }.toMap(),
                     heroLimit = 3,
                 ).heroSlides.map { it.card.primary }
                 val orderedCatalog = (initialHeroItems + allSourceItems)

@@ -9,6 +9,12 @@ data class EpisodeMarkerParse(
     val seriesPrefix: String? = null,
 )
 
+data class WeakEpisodeSeriesName(
+    val seriesName: String,
+    val number: Int,
+    val isPart: Boolean = false,
+)
+
 /**
  * Shared recognition and removal of episode, season, and release markers in
  * provider titles. A bare trailing number is reported but deliberately kept
@@ -41,6 +47,7 @@ object EpisodeMarkerParser {
         """(?i)\s*(?:[-—–:|/]\s*)?(?:\b(?:season|musim)\s*(\d{1,2})\b|\bS0?(\d{1,2})\b)\s*$""",
     )
     private val weakTrailingNumber = Regex("""\s*[-—–]\s*(\d{1,4})\s*$""")
+    private val trailingPart = Regex("""(?i)(?:[\s_-]+)part[\s_-]*(\d{1,2})\s*$""")
     private val multipleSpaces = Regex("""\s+""")
 
     fun parse(raw: String): EpisodeMarkerParse {
@@ -51,6 +58,7 @@ object EpisodeMarkerParser {
         val trailingWord = trailingEpisode.find(raw)
         val inlineWord = episodeWord.find(raw)
         val selectedMarker = seasonEpisodeMatch ?: compact ?: tagged ?: trailingWord ?: inlineWord
+        val hasEpisodeMarker = selectedMarker != null
 
         val episode = seasonEpisodeMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
             ?: compact?.groupValues?.getOrNull(2)?.toIntOrNull()
@@ -72,6 +80,9 @@ object EpisodeMarkerParser {
             tagged != null -> cleaned = cleaned.removeRange(tagged.range)
             trailingWord != null -> cleaned = cleaned.removeRange(trailingWord.range)
             inlineWord != null -> cleaned = cleaned.removeRange(inlineWord.range)
+        }
+        if (hasEpisodeMarker) {
+            trailingPart.find(cleaned)?.let { cleaned = cleaned.removeRange(it.range) }
         }
         cleaned = cleaned
             .replace(bracketReleaseTag, " ")
@@ -134,12 +145,22 @@ object EpisodeMarkerParser {
         return null
     }
 
-    fun weakSeriesNameOf(raw: String): Pair<String, Int>? {
+    fun weakSeriesNameOf(raw: String): WeakEpisodeSeriesName? {
         val parsed = parse(raw)
+        val part = trailingPart.find(raw)
+        if (part != null && parsed.episodeNumber == null) {
+            val name = raw.removeRange(part.range)
+                .replace(multipleSpaces, " ")
+                .trim(' ', '-', '—', '–', ':', '|', '/')
+            val number = part.groupValues[1].toIntOrNull() ?: return null
+            return name.takeIf { it.isNotBlank() }?.let {
+                WeakEpisodeSeriesName(seriesName = it, number = number, isPart = true)
+            }
+        }
         val number = parsed.weakTrailingNumber ?: return null
         val name = weakTrailingNumber.replace(raw, "")
             .replace(multipleSpaces, " ")
             .trim(' ', '-', '—', '–', ':', '|', '/')
-        return name.takeIf { it.isNotBlank() }?.let { it to number }
+        return name.takeIf { it.isNotBlank() }?.let { WeakEpisodeSeriesName(it, number) }
     }
 }

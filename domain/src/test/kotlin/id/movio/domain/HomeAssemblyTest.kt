@@ -342,66 +342,30 @@ class HomeAssemblyTest {
     }
 
     @Test
-    fun episodeBadgesMergeAcrossKnownAndMissingYearVariants() {
+    fun partDialectsAndFilmControlsSurviveTheHomeAssemblyPath() {
+        val sourceItems = listOf(
+            makeItem("Split Series EP18_part1"),
+            makeItem("Split Series EP18_part2"),
+            makeItem("Grouped Parts Series Part 1"),
+            makeItem("Grouped Parts Series Part 2"),
+            makeItem("Lone Part Series Part 1"),
+            makeItem("The Godfather Part II", typeRaw = "Movie"),
+            makeItem("Harry Potter and the Deathly Hallows: Part 1", typeRaw = "Movie"),
+            makeItem("Dune: Part Two", typeRaw = "Movie"),
+            makeItem("Extra Series"),
+        )
         val rails = EpisodePageCollapser.collapseRails(
-            listOf(
-                HomeRailData(
-                    "p1",
-                    "Anichin",
-                    "Popular",
-                    listOf(
-                        makeItem("Sailor Moon BD - 15", providerId = "p1", year = 2025),
-                        makeItem("Other Series 1", providerId = "p1"),
-                    ),
-                ),
-                HomeRailData(
-                    "p2",
-                    "Otakudesu",
-                    "Popular",
-                    listOf(
-                        makeItem("Sailor Moon S1 E18", providerId = "p2", year = null),
-                        makeItem("Other Series 2", providerId = "p2"),
-                    ),
-                ),
-            ),
+            listOf(HomeRailData("p1", "Anichin", "Popular", sourceItems)),
         )
         val result = HomeAssembler.assemble(rails, CatalogFilterState())
-        val sailorMoonCards = result.sections.flatMap { it.items }
-            .filter { it.cleanTitle == "Sailor Moon" }
-            .distinctBy { it.titleKey }
+        val cards = result.sections.flatMap { it.items }.distinctBy { it.titleKey }
 
-        assertEquals(1, sailorMoonCards.size)
-        assertEquals("Ep. 18", sailorMoonCards.single().badge.leftLabel)
-        assertEquals(2, sailorMoonCards.single().sourceCount)
+        assertEquals(1, cards.count { it.cleanTitle == "Split Series" && it.badge.leftLabel == "Ep. 18" })
+        assertEquals(1, cards.count { it.cleanTitle == "Grouped Parts Series" && it.badge.leftLabel == null })
+        assertEquals(1, cards.count { it.cleanTitle == "Lone Part Series Part 1" })
+        assertEquals(1, cards.count { it.cleanTitle == "The Godfather Part II" })
+        assertEquals(1, cards.count { it.cleanTitle == "Harry Potter and the Deathly Hallows: Part 1" })
+        assertEquals(1, cards.count { it.cleanTitle == "Dune: Part Two" })
     }
 
-    @Test
-    fun distinctKnownYearsRemainSeparateSeriesVariants() {
-        val result = HomeAssembler.assemble(
-            listOf(
-                HomeRailData(
-                    "p1",
-                    "Anichin",
-                    "Popular",
-                    listOf(
-                        makeItem("Example Series", providerId = "p1", year = 2025),
-                        makeItem("Another Series", providerId = "p1"),
-                    ),
-                ),
-                HomeRailData(
-                    "p2",
-                    "Otakudesu",
-                    "Popular",
-                    listOf(makeItem("Example Series", providerId = "p2", year = 2026)),
-                ),
-            ),
-            CatalogFilterState(),
-        )
-        val variants = result.sections.flatMap { it.items }
-            .filter { it.cleanTitle == "Example Series" }
-            .distinctBy { it.titleKey }
-
-        assertEquals(2, variants.size)
-        assertEquals(setOf(2025, 2026), variants.mapNotNull { it.primary.year }.toSet())
-    }
 }

@@ -56,4 +56,25 @@ class EpisodeMarkerParserTest {
         assertEquals("Kuroneko to Majo", HomeTitleNormalizer.parse("Kuroneko to Majo Episode 1-24 [BATCH]").cleanTitle)
         assertEquals("Sailor Moon", HomeTitleNormalizer.parse("Sailor Moon [BD]").cleanTitle)
     }
+
+    @Test
+    fun episodeAndPartMarkersUseEpisodeNumberAndRemovePartSuffix() {
+        for (raw in listOf("Some Series EP18_part1", "Some Series EP18_part2", "Some Series Episode 18 Part 1")) {
+            val parsed = HomeTitleNormalizer.parse(raw)
+            assertEquals("Some Series", parsed.cleanTitle)
+            assertEquals("Ep. 18", parsed.episodeBadge)
+        }
+    }
+
+    @Test
+    fun barePartNumberIsOnlyAWeakCandidate() {
+        val parsed = EpisodeMarkerParser.parse("Some Series Part 1")
+        assertEquals("Some Series Part 1", parsed.cleanedTitle)
+        assertNull(parsed.episodeNumber)
+        val weak = EpisodeMarkerParser.weakSeriesNameOf("Some Series Part 1")
+        assertEquals("Some Series", weak?.seriesName)
+        assertEquals(1, weak?.number)
+        assertEquals(true, weak?.isPart)
+        assertEquals("Some Series Part 1", HomeTitleNormalizer.parse("Some Series Part 1").cleanTitle)
+    }
 }

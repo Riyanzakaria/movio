@@ -2,8 +2,8 @@ package id.movio.domain
 
 /**
  * Folds confirmed episode pages into one series entry per provider and kind.
- * A lone episode stays untouched; an unmarked trailing number is only
- * confirmed when distinct numbered variants share the same series prefix.
+ * Lone episodes and weakly marked titles stay untouched; weak candidates
+ * fold only when distinct variants share the same provider, kind, and prefix.
  */
 object EpisodePageCollapser {
 
@@ -17,6 +17,7 @@ object EpisodePageCollapser {
         val seriesName: String,
         val episodeNumber: Int?,
         val weakNumber: Int?,
+        val weakPartNumber: Int?,
     )
 
     private data class Entry(
@@ -81,10 +82,17 @@ object EpisodePageCollapser {
                     val prefix = markers.seriesPrefix ?: return@forEachIndexed
                     HomeTitleNormalizer.parse(prefix, item.providerLang).cleanTitle
                 }
-                weakCandidate != null -> TitleNameCleaner.clean(weakCandidate.first).name
+                weakCandidate != null -> TitleNameCleaner.clean(weakCandidate.seriesName).name
                 else -> return@forEachIndexed
             }.ifBlank { return@forEachIndexed }
-            val candidate = Candidate(index, item, seriesName, strongEpisode, weakCandidate?.second)
+            val candidate = Candidate(
+                index,
+                item,
+                seriesName,
+                strongEpisode,
+                weakCandidate?.number?.takeUnless { weakCandidate.isPart },
+                weakCandidate?.number?.takeIf { weakCandidate.isPart },
+            )
             val key = "${item.providerId}|${item.kind.name}|${TitleGrouper.normalizeTitle(seriesName)}"
             groups.getOrPut(key) { mutableListOf() } += candidate
         }
@@ -93,9 +101,9 @@ object EpisodePageCollapser {
         val dropped = HashSet<Int>()
         val replaced = HashMap<Int, SourceTitle>()
         for (members in groups.values) {
-            val weakNumbers = members.mapNotNull { it.weakNumber }.distinct()
+            val weakVariants = members.mapNotNull { it.weakNumber ?: it.weakPartNumber }.distinct()
             val confirmed = members.size >= 2 &&
-                (members.any { it.episodeNumber != null } || weakNumbers.size >= 2)
+                (members.any { it.episodeNumber != null } || weakVariants.size >= 2)
             if (!confirmed) continue
 
             val first = members.first()

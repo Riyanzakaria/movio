@@ -123,6 +123,67 @@ class EpisodePageCollapserTest {
     }
 
     @Test
+    fun splitEpisodePartsFoldUsingEpisodeNumberNotPartNumber() {
+        val parts = listOf(
+            title("Split Series EP18_part1"),
+            title("Split Series EP18_part2"),
+        )
+        val folded = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", parts)),
+        ).flatMap { it.items }
+        assertEquals(1, folded.size)
+        assertEquals("Split Series Episode 18", folded.single().name)
+        assertEquals(
+            "Ep. 18",
+            HomeTitleNormalizer.parse(folded.single().name).episodeBadge,
+        )
+
+        val wordParts = listOf(
+            title("Word Series Episode 18 Part 1"),
+            title("Word Series Episode 18 Part 2"),
+        )
+        val wordFolded = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", wordParts)),
+        ).flatMap { it.items }
+        assertEquals(1, wordFolded.size)
+        assertEquals("Word Series Episode 18", wordFolded.single().name)
+    }
+
+    @Test
+    fun barePartCandidatesNeedGroupingEvidenceAndNeverFoldMovies() {
+        val lonePart = title("Lone Series Part 1")
+        assertEquals(
+            listOf(lonePart),
+            EpisodePageCollapser.collapseRails(
+                listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", listOf(lonePart))),
+            ).single().items,
+        )
+
+        val partPairs = listOf(
+            title("Grouped Series Part 1"),
+            title("Grouped Series Part 2"),
+        )
+        val folded = EpisodePageCollapser.collapseRails(
+            listOf(HomeRailData("samehadaku", "Samehadaku", "Latest", partPairs)),
+        ).flatMap { it.items }
+        assertEquals(1, folded.size)
+        assertEquals("Grouped Series", folded.single().name)
+        assertNull(HomeTitleNormalizer.parse(folded.single().name).episodeBadge)
+
+        val filmControls = listOf(
+            title("The Godfather Part II", typeRaw = "Movie"),
+            title("Harry Potter and the Deathly Hallows: Part 1", typeRaw = "Movie"),
+            title("Dune: Part Two", typeRaw = "Movie"),
+        )
+        assertEquals(
+            filmControls,
+            EpisodePageCollapser.collapseRails(
+                listOf(HomeRailData("movies", "Movies", "Popular", filmControls)),
+            ).single().items,
+        )
+    }
+
+    @Test
     fun episodePagesFromDifferentProvidersDoNotMerge() {
         val items = borutoEpisodePages(3) + listOf(
             title("Boruto Episode 10", providerId = "lain"),

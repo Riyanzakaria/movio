@@ -289,11 +289,10 @@ object HomeAssembler {
     /** Bangun snapshot kunci kanonik untuk perbandingan "Baru Ditambahkan" sesi berikutnya. */
     fun extractSnapshotKeys(rails: List<HomeRailData>): Set<String> {
         val out = LinkedHashSet<String>()
-        val yearsBySeriesKey = yearVariantsBySeries(rails)
         for (rail in rails) {
             for (item in rail.items) {
                 val parsed = HomeTitleNormalizer.parse(item.name, item.providerLang, rail.section)
-                out += homeCardKey(parsed.cleanTitle, item.kind, item.year, yearsBySeriesKey)
+                out += TitleGrouper.keyFor(parsed.cleanTitle, item.kind, item.year)
             }
         }
         return out
@@ -325,11 +324,8 @@ object HomeAssembler {
             }
             if (filtered.isEmpty()) null else rail.copy(items = filtered)
         }
-        val yearsBySeriesKey = yearVariantsBySeries(baseRails)
-
         val allEntries = collectCardEntries(
             rails = baseRails,
-            yearsBySeriesKey = yearsBySeriesKey,
             tmdbBackdropsByTitleKey = tmdbBackdropsByTitleKey,
             tmdbPostersByTitleKey = tmdbPostersByTitleKey,
             tmdbGenresByTitleKey = tmdbGenresByTitleKey,
@@ -580,7 +576,6 @@ object HomeAssembler {
         val resolvedProviderRails = buildProviderContentSections(
             baseRails = baseRails,
             activeCardsByKey = activeCardsByKey,
-            yearsBySeriesKey = yearsBySeriesKey,
             existingTitles = candidateSections.map { it.title.lowercase() }.toMutableSet(),
         )
         candidateSections += resolvedProviderRails
@@ -612,7 +607,6 @@ object HomeAssembler {
 
     private fun collectCardEntries(
         rails: List<HomeRailData>,
-        yearsBySeriesKey: Map<String, Set<Int>>,
         tmdbBackdropsByTitleKey: Map<String, String>,
         tmdbPostersByTitleKey: Map<String, String>,
         tmdbGenresByTitleKey: Map<String, List<String>>,
@@ -638,7 +632,7 @@ object HomeAssembler {
 
             for (raw in rail.items) {
                 val parsed = HomeTitleNormalizer.parse(raw.name, raw.providerLang, rail.section)
-                val key = homeCardKey(parsed.cleanTitle, raw.kind, raw.year, yearsBySeriesKey)
+                val key = TitleGrouper.keyFor(parsed.cleanTitle, raw.kind, raw.year)
                 val sKey = TitleGrouper.seriesKeyFor(parsed.cleanTitle, raw.kind)
 
                 if (key !in out.firstAppearance) {
@@ -728,36 +722,6 @@ object HomeAssembler {
             secondNumber > firstNumber -> second
             else -> first
         }
-    }
-
-    private fun yearVariantsBySeries(rails: List<HomeRailData>): Map<String, Set<Int>> {
-        val yearsBySeriesKey = LinkedHashMap<String, MutableSet<Int>>()
-        for (rail in rails) {
-            for (item in rail.items) {
-                val year = item.year ?: continue
-                if (item.kind !in setOf(TitleKind.SERIES, TitleKind.ANIME, TitleKind.ASIAN_DRAMA, TitleKind.CARTOON)) {
-                    continue
-                }
-                val title = HomeTitleNormalizer.parse(item.name, item.providerLang, rail.section).cleanTitle
-                val key = TitleGrouper.seriesKeyFor(title, item.kind)
-                yearsBySeriesKey.getOrPut(key) { linkedSetOf() }.add(year)
-            }
-        }
-        return yearsBySeriesKey
-    }
-
-    private fun homeCardKey(
-        title: String,
-        kind: TitleKind,
-        year: Int?,
-        yearsBySeriesKey: Map<String, Set<Int>>,
-    ): String {
-        if (kind !in setOf(TitleKind.SERIES, TitleKind.ANIME, TitleKind.ASIAN_DRAMA, TitleKind.CARTOON)) {
-            return TitleGrouper.keyFor(title, kind, year)
-        }
-        val seriesKey = TitleGrouper.seriesKeyFor(title, kind)
-        val effectiveYear = year ?: yearsBySeriesKey[seriesKey]?.singleOrNull()
-        return TitleGrouper.keyFor(title, kind, effectiveYear)
     }
 
     private fun isBetterPrimary(candidate: SourceTitle, current: SourceTitle): Boolean {
@@ -880,7 +844,6 @@ object HomeAssembler {
     private fun buildProviderContentSections(
         baseRails: List<HomeRailData>,
         activeCardsByKey: Map<String, HomeCardItem>,
-        yearsBySeriesKey: Map<String, Set<Int>>,
         existingTitles: MutableSet<String>,
     ): List<HomeSectionSpec> {
         val mergedByTitle = LinkedHashMap<String, Pair<String, MutableList<HomeCardItem>>>()
@@ -889,7 +852,7 @@ object HomeAssembler {
         for ((idx, rail) in baseRails.withIndex()) {
             val cards = rail.items.mapNotNull { raw ->
                 val parsed = HomeTitleNormalizer.parse(raw.name, raw.providerLang, rail.section)
-                val key = homeCardKey(parsed.cleanTitle, raw.kind, raw.year, yearsBySeriesKey)
+                val key = TitleGrouper.keyFor(parsed.cleanTitle, raw.kind, raw.year)
                 activeCardsByKey[key]
             }.distinctBy { it.titleKey }
 
