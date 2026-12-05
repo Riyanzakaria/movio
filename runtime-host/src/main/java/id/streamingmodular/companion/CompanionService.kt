@@ -38,24 +38,46 @@ class CompanionService : Service() {
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { extMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { extMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { extMessenger = null; bindHosts() }
     }
 
     private val connPy = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { pyMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { pyMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { pyMessenger = null; bindHosts() }
     }
 
     private val connJs = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { jsMessenger = Messenger(binder) }
-        override fun onServiceDisconnected(name: ComponentName?) { jsMessenger = null }
+        override fun onServiceDisconnected(name: ComponentName?) { jsMessenger = null; bindHosts() }
     }
 
     override fun onCreate() {
         super.onCreate()
-        bindService(Intent(this, ExtHostService::class.java), conn, Context.BIND_AUTO_CREATE)
-        bindService(Intent(this, PyHostService::class.java), connPy, Context.BIND_AUTO_CREATE)
-        bindService(Intent(this, JsHostService::class.java), connJs, Context.BIND_AUTO_CREATE)
+        bindHosts()
+    }
+
+    /**
+     * Mengikat proses-proses pembantu yang belum terhubung. Ikatan adalah
+     * satu-satunya jalan pekerjaan sampai ke extension, dan proses
+     * pembantu bisa dibunuh sistem kapan pun aplikasi berada di latar
+     * belakang — jadi ikatan tidak boleh dianggap sekali jadi: fungsi ini
+     * dipanggil saat layanan dibuat, setiap kali sebuah ikatan putus, dan
+     * setiap kali layanan disentuh ulang lewat perintah mulai. Yang sudah
+     * terhubung dilewati; memanggilnya berulang tidak berbahaya.
+     */
+    private fun bindHosts() {
+        if (extMessenger == null) {
+            try { bindService(Intent(this, ExtHostService::class.java), conn, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :ext belum berhasil: ${e.message}") }
+        }
+        if (pyMessenger == null) {
+            try { bindService(Intent(this, PyHostService::class.java), connPy, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :py belum berhasil: ${e.message}") }
+        }
+        if (jsMessenger == null) {
+            try { bindService(Intent(this, JsHostService::class.java), connJs, Context.BIND_AUTO_CREATE) }
+            catch (e: Exception) { Log.w("Companion", "Mengikat proses :js belum berhasil: ${e.message}") }
+        }
     }
 
     private fun jsQuarantineCheck(provider: String) {
@@ -77,7 +99,17 @@ class CompanionService : Service() {
         val latch = CountDownLatch(1)
         synchronized(replies) { replies[id] = latch to null }
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            // Binder mati: proses pembantunya sudah tidak ada. Bersihkan
+            // pegangan lama, ikat ulang, dan jawab dengan kode yang jujur —
+            // bukan galat internal generik.
+            jsMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :js belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             if (strikeProvider != null) jsRecordStrike(strikeProvider)
@@ -89,11 +121,34 @@ class CompanionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        token = intent?.getStringExtra("token") ?: token.ifEmpty {
-            java.util.UUID.randomUUID().toString().also { Log.i("Companion", "Token dibuat: $it") }
-        }
+        token = resolveToken(intent?.getStringExtra("token"))
+        bindHosts()
         if (!running) { running = true; Thread { serve() }.start() }
         return START_STICKY
+    }
+
+    /**
+     * Token layanan harus selalu sama dengan token yang dibaca aplikasi.
+     * Urutannya: token yang dibawa perintah mulai (jalur normal dari
+     * activity), lalu token tersimpan yang ditulis aplikasi, lalu token
+     * yang sudah dipegang layanan ini, dan terakhir token acak baru yang
+     * langsung disimpan. Tanpa urutan ini, layanan yang lahir kembali
+     * lewat restart otomatis sistem — tanpa intent — akan memakai token
+     * acak yang tidak dikenal siapa pun, dan semua panggilan aplikasi
+     * ditolak sebagai tidak sah sampai activity berikutnya menimpanya.
+     * Nama berkas dan kunci di bawah ini pasangan yang disengaja dengan
+     * tempat penyimpanan token di sisi aplikasi.
+     */
+    private fun resolveToken(fromIntent: String?): String {
+        if (!fromIntent.isNullOrEmpty()) return fromIntent
+        val prefs = getSharedPreferences("movio-runtime", Context.MODE_PRIVATE)
+        val saved = prefs.getString("token", null)
+        if (!saved.isNullOrEmpty()) return saved
+        if (token.isNotEmpty()) return token
+        val fresh = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("token", fresh).apply()
+        Log.i("Companion", "Token dibuat: $fresh")
+        return fresh
     }
 
     private fun callPy(what: Int, data: Bundle, timeoutSec: Long = 60): JSONObject {
@@ -102,7 +157,14 @@ class CompanionService : Service() {
         val latch = CountDownLatch(1)
         synchronized(replies) { replies[id] = latch to null }
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            pyMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :py belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             throw CallException(Err.EXT_TIMEOUT, "Timeout ${timeoutSec} dtk menunggu proses :py")
@@ -112,6 +174,17 @@ class CompanionService : Service() {
         return JSONObject(b?.getString("resultJson") ?: "{}")
     }
 
+    /** Anggaran dispatch :ext per kelas panggilan (pasangan tabel DispatchBudgets
+     *  di domain aplikasi): resolusi tautan dapat mengurai halaman batch berisi
+     *  puluhan episode beserta cerminnya, jadi kelasnya paling longgar; detail
+     *  di tengah; katalog tetap pendek. Watchdog tetap memutus tepat pada
+     *  batas kelasnya — dispatch menggantung tidak pernah ditunggu tanpa batas. */
+    private fun extBudgetSec(method: String?): Long = when (method) {
+        "loadLinks" -> 120
+        "load" -> 60
+        else -> 20
+    }
+
     private fun callExt(what: Int, data: Bundle, timeoutSec: Long = 20): JSONObject {
         val m = extMessenger ?: throw CallException(Err.EXT_UNAVAILABLE, "Proses :ext belum terhubung")
         val id = synchronized(this) { ++seq }
@@ -119,7 +192,14 @@ class CompanionService : Service() {
         synchronized(replies) { replies[id] = latch to null }
         // Korelasi balasan via reqId yang digemakan proses :ext di Bundle balasannya.
         val msg = Message.obtain(null, what).apply { this.data = data.apply { putInt("reqId", id) }; replyTo = replyMessenger }
-        m.send(msg)
+        try {
+            m.send(msg)
+        } catch (e: RemoteException) {
+            extMessenger = null
+            synchronized(replies) { replies.remove(id) }
+            bindHosts()
+            throw CallException(Err.EXT_UNAVAILABLE, "Proses :ext belum terhubung")
+        }
         if (!latch.await(timeoutSec, TimeUnit.SECONDS)) {
             synchronized(replies) { replies.remove(id) }
             throw CallException(Err.EXT_TIMEOUT, "Timeout ${timeoutSec} dtk menunggu proses :ext (kemungkinan crash — periksa logcat)")
@@ -136,8 +216,37 @@ class CompanionService : Service() {
         ServerSocket(17890, 50, InetAddress.getByName("127.0.0.1")).use { server ->
             Log.i("Companion", "HTTP lokal di 127.0.0.1:17890")
             while (running) {
-                val sock = try { server.accept() } catch (e: Exception) { break }
-                Thread { handle(sock) }.start()
+                val sock = try {
+                    server.accept()
+                } catch (e: Exception) {
+                    // Satu pengecualian accept tidak boleh membunuh server
+                    // selamanya sementara proses utama tetap hidup — itu
+                    // jalur "runtime tidak tersambung" yang tidak punya
+                    // jalan pulih dari dalam aplikasi. Berhenti hanya bila
+                    // memang sedang dimatikan; selain itu catat dan
+                    // lanjutkan mendengarkan.
+                    if (!running || server.isClosed) break
+                    Log.w("Companion", "accept() gagal, server tetap mendengarkan: ${e.message}")
+                    Thread.sleep(200)
+                    continue
+                }
+                // Klien yang terhubung lalu diam tidak boleh menahan utas
+                // penangan selamanya; batas ini di atas anggaran dispatch
+                // terpanjang (loadLinks 120 detik).
+                sock.soTimeout = 130_000
+                // Klien boleh memutus sambungan kapan pun — misalnya muatan
+                // dibatalkan saat dispatch masih berjalan — dan penulisan
+                // respons ke soket yang sudah mati melempar pengecualian.
+                // Itu kejadian biasa pada sambungan yang ditinggalkan, bukan
+                // alasan membunuh seluruh proses: tangkap di batas utas,
+                // catat, dan biarkan server tetap hidup.
+                Thread {
+                    try {
+                        handle(sock)
+                    } catch (e: Exception) {
+                        Log.w("Companion", "penangan sambungan berakhir: ${e.javaClass.simpleName}: ${e.message}")
+                    }
+                }.start()
             }
         }
     }
@@ -187,12 +296,35 @@ class CompanionService : Service() {
                     tok != token -> 401 to errorJson(Err.AUTH, "Token salah/hilang")
                     path == "/import" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val f = File(filesDir, "extensions/incoming.cs3"); f.parentFile?.mkdirs()
-                        f.writeBytes(Base64.decode(j.getString("contentBase64"), Base64.DEFAULT))
+                        // Setiap impor menulis berkas tibanya sendiri secara
+                        // atomik (lihat IncomingArtifacts): nama bersama yang
+                        // ditimpa di tempat membuat impor bersamaan saling
+                        // memotong zip dan gagal BAD_PACKAGE pada proses segar.
+                        val f = IncomingArtifacts.writeAtomically(
+                            File(filesDir, "extensions"), "incoming", "cs3",
+                            Base64.decode(j.getString("contentBase64"), Base64.DEFAULT),
+                        )
                         val data = Bundle().apply { putString("path", f.absolutePath); putString("sha", j.optString("expectedSha256", null)); putString("repoId", j.optString("repoId", null)) }
-                        200 to callExt(1, data).toString()
+                        try {
+                            200 to callExt(1, data).toString()
+                        } finally {
+                            IncomingArtifacts.discard(f)
+                        }
                     }
                     path == "/providers" -> 200 to callExt(3, Bundle()).toString()
+                    path == "/delete" && method == "POST" -> {
+                        val j = JSONObject(body)
+                        val data = Bundle().apply { putString("path", j.getString("fileName")) }
+                        200 to callExt(5, data).toString()
+                    }
+                    path == "/restore" && method == "POST" -> {
+                        // Pemulihan registry: :ext mengimpor ulang artefak
+                        // tersimpannya; daftar hash isi nonaktif diteruskan
+                        // apa adanya sebagai argsJson.
+                        val j = JSONObject(body)
+                        val data = Bundle().apply { putString("argsJson", j.optJSONArray("disabled")?.toString() ?: "[]") }
+                        200 to callExt(4, data, timeoutSec = 120).toString()
+                    }
                     path == "/py/info" -> 200 to callPy(1, Bundle()).toString()
                     path == "/kodi/load" && method == "POST" -> {
                         val j = JSONObject(body)
@@ -207,10 +339,16 @@ class CompanionService : Service() {
                     path == "/kodi/probe" && method == "POST" -> 200 to callPy(4, Bundle()).toString()
                     path == "/js/import" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val f = File(filesDir, "js-extensions/incoming.js3"); f.parentFile?.mkdirs()
-                        f.writeBytes(Base64.decode(j.getString("contentBase64"), Base64.DEFAULT))
+                        val f = IncomingArtifacts.writeAtomically(
+                            File(filesDir, "js-extensions"), "incoming", "js3",
+                            Base64.decode(j.getString("contentBase64"), Base64.DEFAULT),
+                        )
                         val data = Bundle().apply { putString("path", f.absolutePath); putString("sha", j.optString("expectedSha256", null)) }
-                        200 to callJs(1, data).toString()
+                        try {
+                            200 to callJs(1, data).toString()
+                        } finally {
+                            IncomingArtifacts.discard(f)
+                        }
                     }
                     path == "/js/providers" -> 200 to callJs(3, Bundle()).toString()
                     path == "/js/info" -> 200 to callJs(4, Bundle()).toString()
@@ -224,8 +362,9 @@ class CompanionService : Service() {
                     }
                     path == "/call" && method == "POST" -> {
                         val j = JSONObject(body)
-                        val data = Bundle().apply { putString("provider", j.getString("provider")); putString("method", j.getString("method")); putString("argsJson", j.optJSONObject("args")?.toString() ?: "{}") }
-                        200 to callExt(2, data).toString()
+                        val callMethod = j.getString("method")
+                        val data = Bundle().apply { putString("provider", j.getString("provider")); putString("method", callMethod); putString("argsJson", j.optJSONObject("args")?.toString() ?: "{}") }
+                        200 to callExt(2, data, timeoutSec = extBudgetSec(callMethod)).toString()
                     }
                     else -> 404 to errorJson("NOT_FOUND", "Endpoint tidak dikenal: $method $path")
                 }

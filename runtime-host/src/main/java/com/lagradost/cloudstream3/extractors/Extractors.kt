@@ -74,6 +74,18 @@ open class VidHidePro6 : VidHidePro() {
     override var mainUrl: String = "https://vidhidepre.com"
 }
 
+open class VidHidePro1 : VidHidePro() {
+    override var mainUrl: String = "https://filelions.live"
+}
+
+open class VidHidePro2 : VidHidePro() {
+    override var mainUrl: String = "https://filelions.online"
+}
+
+open class VidHidePro3 : VidHidePro() {
+    override var mainUrl: String = "https://filelions.to"
+}
+
 open class VidhideExtractor : VidHidePro() {
     override var name: String = "VidHide"
     override var mainUrl: String = "https://vidhide.com"
@@ -317,6 +329,36 @@ open class PixelDrain : ExtractorApi() {
     ) {
         getUrl(url, referer).forEach(callback)
     }
+}
+
+/**
+ * Acefile: halaman /f/<id> tidak membawa tautan langsung; halaman pemutarnya
+ * (/player/<id>) memuat skrip ter-packer yang menyebut nama layanan dan URL
+ * pemeriksaan — jawaban URL pemeriksaan itu JSON berisi tautan berkasnya.
+ */
+open class Acefile : ExtractorApi() {
+    override var name: String = "Acefile"
+    override var mainUrl: String = "https://acefile.co"
+    override var requiresReferer: Boolean = false
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ) {
+        val id = "/(?:d|download|player|f|file)/(\\w+)".toRegex().find(url)?.groupValues?.get(1) ?: return
+        val script = getAndUnpack(app.get("$mainUrl/player/$id").text)
+        val service = """service\s*=\s*['"]([^'"]+)""".toRegex().find(script)?.groupValues?.get(1) ?: return
+        val serverUrl = """['"](\S+check&id\S+?)['"]""".toRegex().find(script)?.groupValues?.get(1)
+            ?.replace("\"+service+\"", service) ?: return
+        val video = AppUtils.tryParseJson<Source>(app.get(serverUrl, referer = "$mainUrl/").text)?.data ?: return
+        callback.invoke(newExtractorLink(name, name, video))
+    }
+
+    data class Source(
+        @JsonProperty("data") val data: String? = null,
+    )
 }
 
 /**

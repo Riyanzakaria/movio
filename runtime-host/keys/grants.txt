@@ -9,6 +9,10 @@
 e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=layaranime
 21060e44e73398f189700f39d02fe238228a7c678a5732fd6f0171cea5ddef87 network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=pencurimovie
 527c442274ffa62662eb1b3b7b2611c3be856852cd68083ad5726932d771c0bf network=10.0.2.2 fixture=http://10.0.2.2:18080 scope=klikxxi
+# cloudx/KlikXXi v1 (live) — domain dari Website.json config plugin; klikxxi.shop
+# mengalihkan ke klikxxi.app (tangkapan live 3 Des), embed judul di voe.sx,
+# vidhidepre.com, fireload.com (halaman judul live), sisanya string DEX plugin.
+527c442274ffa62662eb1b3b7b2611c3be856852cd68083ad5726932d771c0bf network=klikxxi.shop,klikxxi.app,raw.githubusercontent.com,hglink.to,voe.sx,vidhidepre.com,fireload.com
 # --- Izin live per pin: host = daftar host yang dirujuk kode plugin itu sendiri.
 # Hak konten semua kandidat di bagian ini belum terverifikasi — tampilkan apa adanya.
 # indostream/Anichin v6
@@ -18,8 +22,103 @@ e6d3f952b3ff72cf6423883ea1f2e88f1abd3e9ee9edbbbc6f3bf73d90ee1228 network=10.0.2.
 # indostream/Kuramanime v44
 727b97268232e87605c77d4f463c54f911dcefc830cdba210bf7ea5808ab9060 network=v20.kuramanime.ing,embedrise.com,kuramadrive.com,kuramalink.app,lbx.to,nyomo.my.id,ridoo.net,streamhide.to,streamruby.com,www.linkbox.to,linkbox.to
 # indostream/Otakudesu v21 — termasuk desustream.com (rantai cermin loadLinks
-# merujuk ke link.desustream.com).
-3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co
+# merujuk ke link.desustream.com) dan filelions.live (cermin filelions pada
+# halaman film sekali-tamat, embed-nya di domain itu).
+3b3bd6feb99500a3000937f526ea7bee108129213eb934a30e0266c7bdbb38b1 network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co,filelions.live
 # indostream/Samehadaku v29 — termasuk blogger.com (halaman episode adalah
-# embed www.blogger.com).
-33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com
+# embed www.blogger.com) dan acefile.co (kotak unduhan halaman episode lama
+# hanya menyediakan acefile di antara host yang extractornya ada).
+33e86918786443f72923d122db601b47de87c5caa1f0634d736c672b8efe816e network=v2.samehadaku.how,samehadaku.how,blogger.com,acefile.co
+# --- Hibah live per pin untuk plugin dari fork ExtCloud (tpadev). Host =
+# daftar host yang dirujuk string DEX plugin itu sendiri.
+# extcloud-tpadev/Donghuastream v3 (+ provider kedua SeaTV)
+7d44df27d6ebd9eb64413c0cea1f8cebb5ae0268c55d2e8252cf33849107f6f3 network=donghuastream.org,seatv-24.xyz,filemoon.sx,play.streamplay.co.in,rumble.com,ultrahd.streamplay.co.in,vtbe.to,waaw.to,wishfast.top,dailymotion.com
+# extcloud-tpadev/Funmovieslix v8
+24527bec1fda3a61f3c982d581e5c1a6b68cf0296d4e9f41422550344278b275 network=funmovieslix.com,api.lixstreamingcaio.com,dhtpre.com,ryderjet.com,videy.tv,vidhideplus.com
+# extcloud-tpadev/LayarKacaProvider v9
+97b5e04a654b5a5795ad9ead08c4e81cc13ebb4a0900d81732565a7d64c04b34 network=lk21.de,series.lk21.de,poster.lk21.party,search.lk21.party,723qrh1p.fun,byse.sx,cloud.hownetwork.xyz,stream.hownetwork.xyz,co4nxtrl.com,f16px.com,furher.in,playeriframe.sbs,turbovidhls.com,videonode.de
+# extcloud-tpadev/Oppadrama v11
+13ea39176a7bb72e69854e8796813ea64559f65676a4e16a4fc4ad9085380ffe network=45.11.57.125,buzzheavier.com,smoothpre.com,turbovidhls.com
+# extcloud-tpadev/Pusatfilm v10
+81fef117f7ecb59f3c24626b9eddc142dc28f13fbc33da32fbe01cdcf954b796 network=pusatfilm21.online,kotakajaib.me,turbovidhls.com
+# extcloud-tpadev/SoraStream v235
+5e1c074f697fef42508c2f2b9b7b540bc20f60618538785b53922b7878c56555 network=api.themoviedb.org,image.tmdb.org,api.jikan.moe,api.malsync.moe,graphql.anilist.co,8ball.piracy.cloud,backend.xprime.tv,cloudnestra.com,gdtot.pro,gomovies-online.cam,jeniusplay.com,kisskh.ovh,lucky.vidbox.site,mapple.uk,multiembed.mov,proxy.heistotron.uk,rivestream.org,rivestream.supe2372.workers.dev,script.google.com,streamingnow.mov,sub.vdrk.site,sub.wyzie.ru,tv6.idlixku.com,vidfast.pro,vidlink.pro,vidrock.net,vidsrc.cc,vidsrc.cx,vidsrc.net,vixsrc.to,watchsomuch.tv,www.youtube.com,xprime.tv
+pin c5f35c73bfb8d87e84848267b69beb9553371ab432a04d7c407bdada95214d1b
+network hianime.at,hianime.fm,zokoanime.video,hls.dramahot.top
+
+# --- Hibah yang sama untuk artefak daftar awal (seed) yang ditandatangani
+# --- ulang operator: hash berkasnya berubah, jadi hibah digandakan dengan
+# --- kunci hash isi (SHA-256 atas manifest||dex) — runtime mencarinya
+# --- sesudah hash berkas. Isi hibahnya persis baris pin aslinya di atas.
+# Budi v3 (isi)
+2df18a0f964ac6b55a0961aca98852d96adca40578d5ba3e5bdb5f2d01f8a3d1 network=budi.kemendikdasmen.go.id
+# Anichin v6 (isi)
+2edd777b6caa8505a7db80ec9cf739fb02464f4ace4a74bac3b5e870bf8802fd network=anichin.moe,bingezove.com,callistanise.com,hgcloud.to,minochinos.com,morencius.com,nuvorel.top,ok.ru,playmogo.com,rubystm.com,rubyvidhub.com,ryderjet.com,strwish.com,turbovidhls.com,upbolt.net,vidhide.com,vidhidepre.com,vidhidepro.com
+# Kuramanime v44 (isi)
+ce36536f55d727a217c95bc2fc9aa0c2710483e8fd2ba926f2787279efb80cb8 network=v20.kuramanime.ing,embedrise.com,kuramadrive.com,kuramalink.app,lbx.to,nyomo.my.id,ridoo.net,streamhide.to,streamruby.com,www.linkbox.to,linkbox.to
+# Dubbindo v5 (isi)
+b109d53d76a5b760480aa32144e2be3335460b266a6b879af87be1809c18c96d network=www.dubbindo.site,dubbindo.site
+# Otakudesu v21 (isi)
+0144bbb2204b9c4442c1b776413e6115ecb31e620b3cd2f943ebcb8c21921cbb network=otakudesu.blog,desustream.me,desustream.net,desustream.com,odvidhide.com,pixeldrain.com,acefile.co,filelions.live
+# Samehadaku v29 (isi)
+407b0f96be826f19a3f1a4f413e1ef7a803d7cd4a44b91b4faec92a140835acb network=v2.samehadaku.how,samehadaku.how,blogger.com,acefile.co
+# --- Ronde perluasan seed (dok. 66): hibah live batch 1 (film/serial/umum).
+# Host = daftar host yang dirujuk string DEX plugin itu sendiri (pindai ronde ini).
+# Hak konten semua kandidat di bagian ini belum terverifikasi.
+# indostream/LayarKaca v32
+cf39a0ce0884111f9a29e84ab6bdbfbc478181bb9013c69e9f25556f3a56ae35 network=tv12.lk21official.cc,tv13.lk21official.cc,www.lk21.de,abyssplayer.com,d21.team,dlv2.playsobat.xyz,emturbovid.com,filelions.site,furher.in,gudangvape.com,mfw09.org,playcdn.de,playeriframe.sbs,playsobat.xyz,poster.assetsy.de,stream.hownetwork.xyz,videonode.de,vidhidepro.com
+# indostream/Idlix v35
+7d63ae7c606be1ad32427a42374ed5d0cb03d36c7233f29c4a4191d46aa592bc network=z3.idlixku.com,z2.idlixku.com,dlv2.playsobat.xyz,e2e.majorplay.net,filelions.site,image.tmdb.org,jeniusplay.com,playsobat.xyz,vidhidepro.com
+# indostream/Dutamovie v10
+86785acfed6bb37ab537d9888eae5045368b7658b16983b6fd5a9639f6931742 network=dutamovie21.co.im,dutamovie21.today,dlv2.playsobat.xyz,embedfirex.xyz,embedpyrox.xyz,hgcloud.to,morencius.com,play.abyssplayer.com,player.abyssplayer.com,playsobat.xyz,pm21.p2pplay.pro,ryderjet.com,veev.to,video.4meplayer.com,vidhidepro.com
+# indostream/Ngefilm v4
+537679f1f45087dfdbf47aab21f46203125448406129872504b4e11ddb702223 network=new39.ngefilm.site,boosterx.stream,chillx.top,hgcloud.to,morencius.com,ngefilm.store,play.abyssplayer.com,player.abyssplayer.com,playerngefilm21.rpmlive.online,vidhidepro.com,dramiyos-cdn.com
+# indostream/Pencurimovie v8
+87fb44546d3019667fc89e70307d4933885f71d66b10826cac32d3959137e05f network=ww44.pencurimovie.baby,raw.githubusercontent.com
+# indostream/DramaQu v4
+ad41adafa66ef018bcf5c09c7e54f3823f30551e05eb780fc545cd739aa9ebf5 network=154.93.72.183,139.59.161.140,s1.vidhide.org,vidhide.org
+# indostream/NontonDrama v5
+f9c3e7046b442ac7263a6ad90abff5e25208960087846fe9ca987151d7514b0b network=tv.nontondrama.vip,tv1.nontondrama.vip,tv9.nontondrama.my,dramamu.lk21.de,gudangvape.com,playcdn.de,poster.assetsy.de,videonode.de
+# cloudx/Moviebox v1 (Moviebox + Netnaija + Sflix)
+66248c4ae03c9278aa45f9facc67ca0c0d329d102daa33ecf0cd048d48753e1f network=h5.aoneroom.com,h5-api.aoneroom.com,netnaija.film,sflix.film,123movie.app,fmoviesunblocked.net,lok-lok.cc
+# cloudx/Kawanfilm v1
+271cf55372a3cb5ec1dc83ccc7718e45280b145e10cfe7c3bc6ec766d62201d4 network=kawanfilm21.co,morencius.com,api.gofile.io,gofile.io,bingezove.com,dhcplay.com,dingtezuni.com,ghbrisk.com,hglink.to,mivalyo.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,vidshare.rpmvid.com,abyssplayer.com,acek-cdn.com
+# cloudx/Sarangfilm v1
+9be9cb884a6c83fc441be4406cd1fe3a1b026813f818b5b19ceab7662fa210e7 network=sarangfilm.diy,sarangfilm.dev,acek-cdn.com,api.gofile.io,gofile.io,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com
+# cloudx/Savefilm v1
+5bb52630a1c5fc326ace7665c43a645cd2555dc7b925f32cdb740908334e4329 network=new13.savefilm21info.com,hgcloud.to,bingezove.com,dhcplay.com,dingtezuni.com,dintezuvio.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,short.icu,abyssplayer.com,acek-cdn.com
+# cloudx/WGFilm21 v1
+35832a5e612b5931564a24fbbe042b125fc92ba495c4734d157f54375eead0d8 network=alternatif3.wgfilm21.net,gowatchs-1.wgfilm21.net,api.gofile.io,gofile.io,bingezove.com,dhtpre.com,dingtezuni.com,dinisglows.com,dintezuvio.com,idfl.seeks.cloud,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,smoothpre.com,abyssplayer.com,acek-cdn.com,iamcdn.net,embedorigin.cc,iamcdn.net,embedorigin.cc
+# extcloud-tpadev/FilmApik v2
+8903763a36739872894f988c0886f59af13118ec9199234f104dccf47c9b5be6 network=filmapik.singles
+# extcloud-tpadev/KisskhProvider v16
+530a26b8ac4d91e1e1d2c912a6f8d5b73cb2c6a48847b6e0d95e572201160a20 network=kisskh.ovh,script.google.com
+# extcloud-tpadev/Melongmovie v8
+240b679e1ab1c214919c5ed2f1b59c1fb135b1373752d99c51c900989057cbb7 network=tv11.melongmovies.com,melongfilm.strp2p.site,dingtezuni.com,dintezuvio.com
+# --- Ronde perluasan seed (dok. 66): hibah live batch 2 (cloudx, keluarga
+# templat yang sama dengan Kawanfilm/Sarangfilm — host dari pindai DEX
+# masing-masing + abyssplayer.com & acek-cdn.com yang terbukti di ronde ini
+# sebagai pasangan embed/CDN keluarga templat ini).
+# cloudx/Filmkita v1
+57b2305880863023b8f08f26aae5fc3ad2477afa7df7b2116845c53266e573f2 network=2x.jalanmaxwin.site,bingezove.com,dingtezuni.com,hls-terea.layarwibu.com,mivalyo.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,iix.llc
+# cloudx/Filmlokal v1
+69cfadc0e6be1123354bb08ee42d5151d785597c3bb1f33b86163af4f1d33777 network=jorivet.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,streamtape.xyz,abyssplayer.com,acek-cdn.com,filmlokal.me
+# cloudx/Indomax v1
+f5b4f2e370485114cf775a6e0a21de3f53d3a6d3d177457222194590c1c66d54 network=idmxl.ink,imaxstreams.com,imaxstreams.net,raw.githubusercontent.com,abyssplayer.com,acek-cdn.com,indomax21.xyz
+# cloudx/LayarWarna v1
+cfaa4f793682813187ffc3a0ae284b20233dc2612d2cfef250bbccf72ec3e616 network=free.layarwarna21.tv,api.gofile.io,gofile.io,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,hisgloryco.com
+# cloudx/MidasXXi v1
+d3dd46ed56af6a704f689541a717f8f99c3c02f907125531f42d80b11041684b network=ssstik.tv,playcinematic.com,abyssplayer.com,acek-cdn.com
+# cloudx/Nomat v1
+# cloudx/Nomat v1 (pin diperbaiki dari salah ketik)
+acea324975bbd3715af5ad0a15623cfe671c62f547e8448e98abb2636ac5f640 network=nomat.shop,bingezove.com,dingtezuni.com,mivalyo.com,movearnpre.com,playhydrax.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org,nontonhemat.link,filemoon.sx,fpgvjbo5k8c8rd.org
+# cloudx/Pusatmovie v1
+d1ac2b4bad4cfec0fd5fc357cf30b5be259c7ba56031428c13a07cd9024c9826 network=refugepdx.com,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hgcloud.to,hglink.to,live.streamcasthub.store,luluvdo.com,mivalyo.com,morencius.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com,bretschundler.org,lplaygo.com,iamcdn.net,lplaygo.com,iamcdn.net
+# cloudx/Dutamovie v1 (live) — main dari Website.json config plugin:
+# itoshii-movie.com, yang hari ini mengalihkan ke arringtonaccuracy.com
+# (tangkapan live 3 Des); host lain dari string DEX plugin itu sendiri.
+602e9e7655cddf7ba9e2c5f61b4741920daec20bed2df3d770276fabd215da0c network=itoshii-movie.com,arringtonaccuracy.com,raw.githubusercontent.com,api.gofile.io,gofile.io,bingezove.com,dhcplay.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,movearnpre.com,ryderjet.com
+# Hibah artefak seed bertanda tangan operator untuk Kawanfilm v1
+# (kunci = sidik isi manifest||dex dari daftar movio-seed; host sama
+# dengan hibah kunci pin-nya di atas).
+d11ed28a107909067fbceddd72d1b93a684f45283e4480fda679e8c92bc66054 network=kawanfilm21.co,morencius.com,bingezove.com,dingtezuni.com,dm21.upns.live,ghbrisk.com,hglink.to,live.streamcasthub.store,mivalyo.com,movearnpre.com,raw.githubusercontent.com,ryderjet.com,abyssplayer.com,acek-cdn.com

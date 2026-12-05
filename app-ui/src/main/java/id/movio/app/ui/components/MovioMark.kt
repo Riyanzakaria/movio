@@ -3,59 +3,46 @@ package id.movio.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import id.movio.app.ui.theme.MovioColors
 
 /**
- * Marka Cincin Sumber digambar prosedural — geometri persis marka di
- * assets/mark.svg: lingkaran r16.5 pada kotak 48, tiga busur
- * 100 derajat berjeda 20 derajat diputar -35 derajat, ketebalan 4.4 ujung
- * membulat; segitiga putar koral di tengah (20.8,17.8)-(20.8,30.2)-(30.4,24),
- * garis tepi 2.4 sambungan membulat. SVG asli juga tersimpan di assets/mark.svg.
+ * Marka Monumen: huruf M gambar-sendiri pada kanvas 256 — batang
+ * ekstra-tebal, lembah dalam yang turun sampai dekat garis dasar,
+ * tanpa ornamen. Tersedia dua potongan geometri: master untuk
+ * ukuran 24 dp ke atas, dan potongan kecil (batang lebih tebal,
+ * lembah terangkat) untuk di bawah 24 dp supaya lubang huruf
+ * tidak menutup saat marka tampil sangat kecil. SVG aslinya
+ * tersimpan di assets/mark.svg.
  */
 @Composable
 fun MovioMark(
     modifier: Modifier = Modifier,
-    arcColor: Color = MovioColors.TextPrimary,
-    coreColor: Color = MovioColors.Accent,
+    tint: Color = Color.White,
 ) {
     Canvas(modifier = modifier) {
-        val s = size.minDimension
-        val ox = (size.width - s) / 2f
-        val oy = (size.height - s) / 2f
-        val unit = s / 48f
-        val stroke = 4.4f * unit
-        val r = 16.5f * unit
-        val arcTopLeft = Offset(center.x - r, center.y - r)
-        val arcSize = Size(2f * r, 2f * r)
-        for (i in 0 until 3) {
-            drawArc(
-                color = arcColor,
-                startAngle = -35f + i * 120f,
-                sweepAngle = 100f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-        val tri = Path().apply {
-            moveTo(ox + 20.8f * unit, oy + 17.8f * unit)
-            lineTo(ox + 20.8f * unit, oy + 30.2f * unit)
-            lineTo(ox + 30.4f * unit, oy + 24f * unit)
+        val scale = size.minDimension / 256f
+        val dx = (size.width - 256f * scale) / 2f
+        val dy = (size.height - 256f * scale) / 2f
+        val points = if (size.minDimension / density < 24f) MARK_SMALL else MARK_MASTER
+        val path = Path().apply {
+            points.forEachIndexed { index, point ->
+                val x = dx + point.first * scale
+                val y = dy + point.second * scale
+                if (index == 0) moveTo(x, y) else lineTo(x, y)
+            }
             close()
         }
-        drawPath(tri, color = coreColor)
-        drawPath(
-            tri,
-            color = coreColor,
-            style = Stroke(width = 2.4f * unit, join = StrokeJoin.Round),
-        )
+        drawPath(path, color = tint)
     }
 }
+
+private val MARK_MASTER = listOf(
+    28f to 208f, 28f to 48f, 84f to 48f, 128f to 152f, 172f to 48f, 228f to 48f,
+    228f to 208f, 172f to 208f, 172f to 98f, 128f to 202f, 84f to 98f, 84f to 208f,
+)
+
+private val MARK_SMALL = listOf(
+    25f to 208f, 25f to 48f, 87f to 48f, 128f to 140f, 169f to 48f, 231f to 48f,
+    231f to 208f, 169f to 208f, 169f to 94f, 128f to 186f, 87f to 94f, 87f to 208f,
+)

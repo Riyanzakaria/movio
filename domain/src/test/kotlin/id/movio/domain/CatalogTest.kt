@@ -64,6 +64,21 @@ class CatalogTest {
     }
 
     @Test
+    fun groupMergesSameSeriesWithDifferentProviderSuffixes() {
+        // Kasus nyata bangku: seri yang sama, ekor nama berbeda per
+        // provider — tanpa pembersihan, keduanya tidak pernah satu
+        // kelompok dan kartu "2 sumber" tidak pernah lahir.
+        val a = title("Boruto: Naruto Next Generations Subtitle Indonesia", typeRaw = "Anime", year = null)
+        val b = title("Boruto: Naruto Next Generations Sub Indo", providerId = "p2", typeRaw = "Anime", year = null)
+        val c = title("Scooby-Doo! and the Curse of the 13th Ghost (2019) [ Indonesia]", providerId = "p3", typeRaw = "TvSeries", year = null)
+        val d = title("Scooby-Doo! and the Curse of the 13th Ghost (2019)", providerId = "p1", typeRaw = "TvSeries", year = null)
+        val groups = TitleGrouper.group(listOf(a, b, c, d))
+        assertEquals(2, groups.size)
+        assertEquals(2, groups[0].sources.size)
+        assertEquals(2, groups[1].sources.size)
+    }
+
+    @Test
     fun groupSplitsOnDifferentYear() {
         val groups = TitleGrouper.group(
             listOf(title("Film", year = 2023), title("Film", providerId = "p2", year = 2024)),

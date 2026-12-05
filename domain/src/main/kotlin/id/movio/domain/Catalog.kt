@@ -24,6 +24,7 @@ data class SourceTitle(
     val posterUrl: String?,
     val year: Int?,
     val quality: String?,
+    val genres: List<String> = emptyList(),
 ) {
     val kind: TitleKind get() = kindFromType(typeRaw)
     val isAdult: Boolean get() = kind == TitleKind.ADULT
@@ -45,17 +46,29 @@ data class GroupedTitle(
 object TitleGrouper {
 
     fun normalizeTitle(name: String): String =
-        name.lowercase()
+        // Bersihkan dulu lewat pembersih nama yang sama dengan yang
+        // menggambar judul: tanpa itu, seri yang sama dari dua provider
+        // gagal satu kelompok hanya karena ekornya berbeda ("Subtitle
+        // Indonesia" vs "Sub Indo" vs "[ Indonesia]").
+        TitleNameCleaner.clean(name).name.lowercase()
             .filter { it.isLetterOrDigit() || it.isWhitespace() }
             .split(Regex("\\s+"))
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
+    /** Kunci identitas satu judul lintas sumber: nama bersih | jenis | tahun. */
+    fun keyFor(name: String, kind: TitleKind, year: Int?): String =
+        "${normalizeTitle(name)}|${kind.name}|${year?.toString() ?: "null"}"
+
+    /** Kunci serial: seperti kunci judul tetapi tanpa tahun, supaya musim dan varian tahun berbagi satu ingatan. */
+    fun seriesKeyFor(name: String, kind: TitleKind): String =
+        "${normalizeTitle(name)}|${kind.name}"
+
     // Gabung konservatif: tahun null hanya bergabung dengan tahun null.
     fun group(items: List<SourceTitle>): List<GroupedTitle> {
         val byKey = LinkedHashMap<String, MutableList<SourceTitle>>()
         for (item in items) {
-            val key = "${normalizeTitle(item.name)}|${item.kind.name}|${item.year?.toString() ?: "null"}"
+            val key = keyFor(item.name, item.kind, item.year)
             byKey.getOrPut(key) { mutableListOf() } += item
         }
         return byKey.map { (key, sources) ->
@@ -68,6 +81,7 @@ data class CatalogFilterState(
     val kind: TitleKind? = null,
     val language: String? = null,
     val showAdult: Boolean = false,
+    val hiddenHomeProviderIds: Set<String> = emptySet(),
 )
 
 object CatalogFilter {
@@ -90,7 +104,13 @@ object CatalogFilter {
         }
 }
 
-data class EpisodeData(val data: String, val name: String?, val season: Int?, val episode: Int?)
+data class EpisodeData(
+    val data: String,
+    val name: String?,
+    val season: Int?,
+    val episode: Int?,
+    val posterUrl: String? = null,
+)
 
 data class TitleDetailData(
     val providerId: String,
@@ -102,6 +122,11 @@ data class TitleDetailData(
     val dataUrl: String?,
     val episodes: List<EpisodeData>,
     val showStatus: String?,
+    val genres: List<String> = emptyList(),
+    val posterUrl: String? = null,
+    val backgroundPosterUrl: String? = null,
+    val score: Double? = null,
+    val cast: List<TmdbCastMember> = emptyList(),
 ) {
     val kind: TitleKind get() = kindFromType(typeRaw)
 }
